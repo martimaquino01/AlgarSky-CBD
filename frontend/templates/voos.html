@@ -1,0 +1,123 @@
+{% extends 'base.html' %}
+{% import '_macros.html' as m %}
+{% block titulo %}Voos{% endblock %}
+{% block conteudo %}
+<header class="cabecalho">
+  <h1>Voos</h1>
+  <p class="secundario">Partidas previstas, estado e ocupação de cada voo</p>
+</header>
+
+<section class="cartao cartao-tabela">
+  <form class="cartao-topo filtros" method="get" novalidate>
+    <label>Origem
+      <select name="origem">
+        <option value="">Todas</option>
+        {% for a in aeroportos %}
+        <option value="{{ a.codigo }}" {{ 'selected' if filtro.origem == a.codigo }}>{{ a.codigo }} · {{ a.cidade }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Destino
+      <select name="destino">
+        <option value="">Todos</option>
+        {% for a in aeroportos %}
+        <option value="{{ a.codigo }}" {{ 'selected' if filtro.destino == a.codigo }}>{{ a.codigo }} · {{ a.cidade }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Desde
+      <select name="dias">
+        {% for valor, texto in [(1, 'Ontem'), (7, 'Há 7 dias'), (30, 'Há 30 dias')] %}
+        <option value="{{ valor }}" {{ 'selected' if filtro.dias == valor }}>{{ texto }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button class="botao botao-secundario" type="submit">Filtrar</button>
+  </form>
+  <div class="rolar">
+    <table>
+      <thead>
+        <tr><th>Voo</th><th>Rota</th><th>Avião</th><th>Partida prevista</th><th>Chegada prevista</th><th>Estado</th><th>Ocupação</th></tr>
+      </thead>
+      <tbody>
+        {% for v in voos %}
+        <tr>
+          <td class="mono">{{ v.id_voo }}</td>
+          <td>{{ m.rota(v.origem, v.destino) }}</td>
+          <td class="mono">{{ v.matricula }}</td>
+          <td>{{ v.partida | dt }}</td>
+          <td>{{ v.chegada | dt }}</td>
+          <td>{{ m.estado(v.estado) }}</td>
+          <td>{{ m.ocupacao(v.ocupacao) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if not voos %}<p class="vazio">Não há voos com estes filtros</p>{% endif %}
+  </div>
+</section>
+
+{# Formulários só para quem gere voos. Mostrar ou esconder é só navegação:
+   a permissão é verificada pela base de dados (SP_VALIDAR_PERMISSAO). #}
+{% if pode('GERIR_VOOS') %}
+<div class="grelha grelha-3">
+  <form class="cartao" method="post" action="{{ url_for('agendar_voo') }}" novalidate>
+    <h2>Agendar voo</h2>
+    <div class="campos">
+      <label>Rota
+        <select name="id_rota">
+          {% for r in rotas %}
+          <option value="{{ r.id_rota }}">{{ r.origem }} → {{ r.destino }} · {{ r.distancia_km }} km</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Avião
+        <select name="matricula">
+          {% for a in avioes %}
+          <option value="{{ a.matricula }}">{{ a.matricula }} · {{ a.designacao }} · {{ a.estado | rotulo }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Partida<input name="partida" type="datetime-local"></label>
+      <label>Chegada<input name="chegada" type="datetime-local"></label>
+    </div>
+    <div class="acoes"><button class="botao" type="submit">Agendar voo</button></div>
+  </form>
+
+  <form class="cartao" method="post" action="{{ url_for('alterar_estado_voo') }}" novalidate>
+    <h2>Alterar estado</h2>
+    <div class="campos">
+      <label>Voo<input name="id_voo" type="number" inputmode="numeric"></label>
+      <label>Novo estado
+        <select name="estado">
+          {% for e in estados %}<option value="{{ e }}">{{ e | rotulo }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Hora real de partida ou chegada<input name="data_hora" type="datetime-local"></label>
+      <p class="meta">Se ficar vazia, a base de dados usa a hora atual</p>
+    </div>
+    <div class="acoes"><button class="botao" type="submit">Alterar estado</button></div>
+  </form>
+
+  <form class="cartao" method="post" action="{{ url_for('criar_rota') }}" novalidate>
+    <h2>Criar rota</h2>
+    <div class="campos">
+      <div class="campos-linha">
+        <label>Origem
+          <select name="origem">
+            {% for a in aeroportos %}<option value="{{ a.codigo }}">{{ a.codigo }} · {{ a.cidade }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>Destino
+          <select name="destino">
+            {% for a in aeroportos %}<option value="{{ a.codigo }}">{{ a.codigo }} · {{ a.cidade }}</option>{% endfor %}
+          </select>
+        </label>
+      </div>
+      <label>Distância (km)<input name="distancia" type="number" inputmode="decimal"></label>
+    </div>
+    <div class="acoes"><button class="botao" type="submit">Criar rota</button></div>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

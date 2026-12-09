@@ -1,0 +1,114 @@
+{% extends 'base.html' %}
+{% import '_macros.html' as m %}
+{% block titulo %}Reserva {{ r.id_reserva }}{% endblock %}
+{% block conteudo %}
+{% set em_falta = r.total - r.pago %}
+<header class="cabecalho">
+  <a href="{{ url_for('reservas') }}">Reservas</a>
+  <div class="cabecalho-linha">
+    <h1>Reserva {{ r.id_reserva }}</h1>
+    {{ m.estado(r.estado) }}
+  </div>
+  <p class="secundario">{{ r.nome }} · {{ r.email }} · criada em {{ r.data_reserva | dt }}</p>
+</header>
+
+<section class="cartao">
+  <div class="numeros">
+    <div class="numero"><span class="secundario">Total dos bilhetes</span><strong>{{ r.total | eur }}</strong></div>
+    <div class="numero"><span class="secundario">Pago</span><strong>{{ r.pago | eur }}</strong></div>
+    <div class="numero"><span class="secundario">Em falta</span><strong>{{ em_falta | eur }}</strong></div>
+  </div>
+</section>
+
+<div class="grelha grelha-2-1">
+  <div class="grelha">
+    <section class="cartao cartao-tabela">
+      <div class="cartao-topo"><h2>Bilhetes</h2></div>
+      <div class="rolar">
+        <table>
+          <thead><tr><th>Bilhete</th><th>Voo</th><th>Rota</th><th>Partida</th><th>Lugar</th><th>Estado</th><th class="num">Preço</th></tr></thead>
+          <tbody>
+            {% for b in bilhetes %}
+            <tr>
+              <td class="mono">{{ b.id_bilhete }}</td>
+              <td class="mono">{{ b.id_voo }}</td>
+              <td>{{ m.rota(b.origem, b.destino) }}</td>
+              <td>{{ b.partida | dt }}</td>
+              <td class="mono">{{ b.lugar }}</td>
+              <td>{{ m.estado(b.estado) }}</td>
+              <td class="num">{{ b.preco | eur }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% if not bilhetes %}<p class="vazio">Esta reserva ainda não tem bilhetes</p>{% endif %}
+      </div>
+    </section>
+
+    <section class="cartao cartao-tabela">
+      <div class="cartao-topo"><h2>Pagamentos</h2></div>
+      <div class="rolar">
+        <table>
+          <thead><tr><th>Pagamento</th><th>Data</th><th>Método</th><th>Estado</th><th class="num">Valor</th></tr></thead>
+          <tbody>
+            {% for p in pagamentos %}
+            <tr>
+              <td class="mono">{{ p.id_pagamento }}</td>
+              <td>{{ p.data_pagamento | dt }}</td>
+              <td>{{ p.metodo | rotulo }}</td>
+              <td>{{ m.estado(p.estado) }}</td>
+              <td class="num">{{ p.valor | eur }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% if not pagamentos %}<p class="vazio">Sem pagamentos</p>{% endif %}
+      </div>
+    </section>
+  </div>
+
+  {# As regras (reserva pendente, voo aberto, lugar livre, valor em falta, ...)
+     são todas verificadas pelos procedimentos da base de dados. #}
+  <div class="grelha">
+    <form class="cartao" method="post" action="{{ url_for('emitir_bilhete', id_reserva=r.id_reserva) }}" novalidate>
+      <h2>Emitir bilhete</h2>
+      <div class="campos">
+        <label>Voo
+          <select name="id_voo">
+            {% for v in voos %}
+            <option value="{{ v.id_voo }}">{{ v.id_voo }} · {{ v.origem }} → {{ v.destino }} · {{ v.partida | dt }} · {{ '%.0f' | format(v.ocupacao or 0) }}%</option>
+            {% endfor %}
+          </select>
+        </label>
+        <div class="campos-linha">
+          <label>Lugar<input name="lugar" type="text" placeholder="12C"></label>
+          <label>Preço (€)<input name="preco" type="number" inputmode="decimal"></label>
+        </div>
+      </div>
+      <div class="acoes"><button class="botao" type="submit">Emitir bilhete</button></div>
+    </form>
+
+    <form class="cartao" method="post" action="{{ url_for('registar_pagamento', id_reserva=r.id_reserva) }}" novalidate>
+      <h2>Registar pagamento</h2>
+      <div class="campos">
+        <div class="campos-linha">
+          <label>Valor (€)<input name="valor" type="number" inputmode="decimal" value="{{ '%.2f' | format(em_falta) if em_falta > 0 }}"></label>
+          <label>Método
+            <select name="metodo">
+              {% for metodo in metodos %}<option value="{{ metodo }}">{{ metodo | rotulo }}</option>{% endfor %}
+            </select>
+          </label>
+        </div>
+      </div>
+      <p class="meta">Quando fica paga, a reserva passa a confirmada</p>
+      <div class="acoes"><button class="botao" type="submit">Registar pagamento</button></div>
+    </form>
+
+    <form class="cartao" method="post" action="{{ url_for('cancelar_reserva', id_reserva=r.id_reserva) }}" novalidate>
+      <h2>Cancelar reserva</h2>
+      <p class="secundario">Os bilhetes são cancelados, os lugares ficam livres e os pagamentos são reembolsados.</p>
+      <div class="acoes"><button class="botao botao-perigo" type="submit">Cancelar reserva</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}

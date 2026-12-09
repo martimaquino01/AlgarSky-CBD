@@ -1,0 +1,114 @@
+/* AlgarSky - estilo básico: cinzentos neutros e uma cor de destaque (azul-petróleo) */
+:root {
+  --fundo: #fafafa;
+  --cartao: #ffffff;
+  --cinza: #f4f4f5;
+  --texto: #171717;
+  --texto-2: #525252;
+  --texto-3: #737373;
+  --linha: #e5e5e5;
+  --destaque: #0f766e;
+  --verde: #16a34a;
+  --laranja: #b45309;
+  --vermelho: #dc2626;
+}
+
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: #d4d4d4 transparent; }
+body { margin: 0; background: var(--fundo); color: var(--texto); font: 14px/20px "IBM Plex Sans", system-ui, sans-serif; }
+h1, h2 { margin: 0; font-weight: 500; }
+h1 { font-size: 28px; line-height: 34px; }
+h2 { font-size: 16px; }
+p { margin: 0; }
+a { color: var(--destaque); text-decoration: none; }
+
+.mono { font-family: "IBM Plex Mono", Consolas, monospace; font-size: 13px; }
+.secundario { color: var(--texto-2); }
+.meta { color: var(--texto-3); font-size: 12px; }
+.num { text-align: right; }
+
+/* estrutura: o menu fica fixo e só o conteúdo faz scroll (quando não cabe no ecrã) */
+.app { display: grid; grid-template-columns: 240px minmax(0, 1fr); height: 100vh; overflow: hidden; }
+.lateral { display: flex; flex-direction: column; gap: 24px; padding: 20px 16px; background: var(--cartao); border-right: 1px solid var(--linha); }
+.lateral nav { display: flex; flex-direction: column; gap: 2px; }
+.lateral nav a { padding: 8px 12px; border-radius: 8px; color: var(--texto-2); }
+.lateral nav a:hover, .lateral nav a.ativo { background: var(--cinza); color: var(--texto); }
+.sessao { margin-top: auto; display: flex; flex-direction: column; gap: 4px; padding-top: 12px; border-top: 1px solid var(--linha); }
+.marca { display: flex; align-items: center; gap: 8px; color: var(--texto); font-size: 16px; font-weight: 500; }
+.marca-sinal { width: 16px; height: 16px; border-radius: 4px; background: var(--destaque); }
+
+.conteudo { display: grid; align-content: start; grid-auto-rows: max-content; gap: 24px; padding: 32px; overflow-y: auto; }
+.cabecalho { display: flex; flex-direction: column; gap: 4px; }
+.cabecalho-linha { display: flex; align-items: baseline; gap: 12px; }
+
+/* grelhas */
+.grelha { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
+.grelha-2-1 { grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); }
+.grelha-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grelha-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* cartões */
+.cartao { display: flex; flex-direction: column; gap: 12px; padding: 20px; background: var(--cartao); border: 1px solid var(--linha); border-radius: 12px; }
+.cartao-tabela { padding: 0; gap: 0; overflow: hidden; }
+.cartao-topo { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 16px 20px; }
+.numeros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.numero strong { display: block; margin-top: 8px; font-size: 28px; font-weight: 500; }
+
+/* tabelas */
+.rolar { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 10px 20px; text-align: left; white-space: nowrap; }
+th { background: var(--cinza); color: var(--texto-2); font-size: 12px; font-weight: 500; }
+td { border-top: 1px solid var(--linha); }
+td.quebrar { white-space: normal; }
+th.num, td.num { text-align: right; }
+.vazio { padding: 20px; color: var(--texto-3); }
+
+/* estado: ponto de cor + texto */
+.estado { display: inline-flex; align-items: center; gap: 8px; }
+.estado::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--texto-3); }
+.estado-em_curso::before { background: var(--destaque); }
+.estado-concluido::before, .estado-confirmada::before, .estado-valido::before { background: var(--verde); }
+.estado-atrasado::before, .estado-pendente::before { background: var(--laranja); }
+.estado-cancelado::before, .estado-cancelada::before, .estado-falhado::before { background: var(--vermelho); }
+
+/* barras de ocupação (destaque a partir de 90%) */
+.ocupacao { display: inline-flex; align-items: center; gap: 8px; width: 140px; }
+.barra { flex: 1; height: 6px; border-radius: 4px; background: var(--cinza); overflow: hidden; }
+.barra span { display: block; height: 100%; background: var(--texto-3); }
+.ocupacao.alta .barra span { background: var(--destaque); }
+.lista-barras { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.lista-barras li { display: grid; grid-template-columns: 80px 1fr 40px; align-items: center; gap: 12px; }
+
+/* formulários */
+.campos { display: flex; flex-direction: column; gap: 12px; }
+.campos-linha { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+label { display: flex; flex-direction: column; gap: 4px; color: var(--texto-2); font-size: 13px; }
+input, select { width: 100%; min-width: 0; height: 36px; padding: 0 12px; border: 1px solid #d4d4d4; border-radius: 8px; background: var(--cartao); font: inherit; color: var(--texto); }
+input:focus, select:focus { outline: 2px solid var(--destaque); outline-offset: -1px; }
+.filtros { display: flex; align-items: flex-end; justify-content: flex-start; gap: 12px; flex-wrap: wrap; }
+.filtros label { width: 160px; }
+.filtros label.largo { width: 280px; }
+
+.acoes { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.botao { height: 36px; padding: 0 16px; border: 1px solid transparent; border-radius: 8px; background: var(--texto); color: #fff; font: inherit; font-weight: 500; cursor: pointer; }
+.botao:hover { background: #333; }
+.botao-secundario { background: var(--cinza); border-color: var(--linha); color: var(--texto); }
+.botao-secundario:hover { background: #e9e9eb; }
+.botao-perigo { background: transparent; border-color: #d4d4d4; color: var(--vermelho); }
+.botao-perigo:hover { background: #fef2f2; }
+
+/* mensagens */
+.aviso { padding: 12px 16px; border: 1px solid var(--linha); border-left: 4px solid var(--verde); border-radius: 8px; background: var(--cartao); }
+.aviso-erro { border-left-color: var(--vermelho); }
+
+/* login e registo: só o formulário, ao centro */
+.entrada { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 400px; margin: 96px auto; padding: 0 16px; }
+
+/* ecrãs estreitos */
+@media (max-width: 900px) {
+  .app, .grelha-2-1, .grelha-2, .grelha-3, .numeros, .campos-linha { grid-template-columns: minmax(0, 1fr); }
+  .app { grid-template-rows: auto minmax(0, 1fr); }
+  .lateral { border-right: 0; border-bottom: 1px solid var(--linha); }
+  .lateral nav { flex-direction: row; flex-wrap: wrap; }
+  .conteudo { padding: 24px 16px; }
+}

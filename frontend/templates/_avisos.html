@@ -1,0 +1,4 @@
+{# Mensagens de sucesso e erros devolvidos pela base de dados #}
+{% for categoria, mensagem in get_flashed_messages(with_categories=true) %}
+<div class="aviso aviso-{{ categoria }}" role="status">{{ mensagem }}</div>
+{% endfor %}

@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+{% block titulo %}Utilizadores{% endblock %}
+{% block conteudo %}
+<header class="cabecalho">
+  <h1>Utilizadores</h1>
+  <p class="secundario">Contas de acesso e respetivos perfis</p>
+</header>
+
+<div class="grelha grelha-2-1">
+  <section class="cartao cartao-tabela">
+    <div class="rolar">
+      <table>
+        <thead><tr><th>Id</th><th>Email</th><th>Perfis</th><th>Estado</th></tr></thead>
+        <tbody>
+          {% for u in utilizadores %}
+          <tr>
+            <td class="mono">{{ u.id_utilizador }}</td>
+            <td>{{ u.email }}</td>
+            <td>{{ (u.perfis or '').split(', ') | map('rotulo') | join(', ') }}</td>
+            <td><span class="estado estado-{{ 'concluido' if u.ativo == 'S' else 'cancelado' }}">{{ 'Ativa' if u.ativo == 'S' else 'Inativa' }}</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <form class="cartao" method="post" novalidate>
+    <h2>Criar conta</h2>
+    <div class="campos">
+      <label>Email<input name="email" type="text" inputmode="email" autocomplete="off"></label>
+      <label>Palavra-passe<input name="password" type="password" autocomplete="new-password"></label>
+      <label>Perfil
+        <select name="perfil">
+          {% for p in perfis %}<option value="{{ p }}">{{ p | rotulo }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <p class="meta">Só o administrador pode criar contas de operador e de administrador</p>
+    <div class="acoes"><button class="botao" type="submit">Criar conta</button></div>
+  </form>
+</div>
+{% endblock %}

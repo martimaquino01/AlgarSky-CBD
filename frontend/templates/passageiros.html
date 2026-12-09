@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% block titulo %}Passageiros{% endblock %}
+{% block conteudo %}
+<header class="cabecalho">
+  <h1>Passageiros</h1>
+  <p class="secundario">
+    {% if pode('GERIR_OUTROS_PASSAGEIROS') %}Os 50 passageiros mais recentes ou os que correspondem à pesquisa{% else %}Os seus dados de passageiro{% endif %}
+  </p>
+</header>
+
+<div class="grelha grelha-2-1">
+  <section class="cartao cartao-tabela">
+    {% if pode('GERIR_OUTROS_PASSAGEIROS') %}
+    <form class="cartao-topo filtros" method="get" novalidate>
+      <label class="largo">Pesquisa<input name="q" type="text" value="{{ pesquisa }}" placeholder="Nome ou email"></label>
+      <button class="botao botao-secundario" type="submit">Pesquisar</button>
+    </form>
+    {% endif %}
+    <div class="rolar">
+      <table>
+        <thead><tr><th>Id</th><th>Nome</th><th>Email</th><th>Documento</th><th>Nascimento</th><th></th></tr></thead>
+        <tbody>
+          {% for p in passageiros %}
+          <tr>
+            <td class="mono">{{ p.id_passageiro }}</td>
+            <td>{{ p.nome }}</td>
+            <td>{{ p.email }}</td>
+            <td class="mono">{{ p.documento }}</td>
+            <td>{{ p.data_nascimento | dt('%d/%m/%Y') }}</td>
+            <td class="num"><a href="{{ url_for('reservas', id_passageiro=p.id_passageiro) }}">Reservas</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if not passageiros %}<p class="vazio">Nenhum passageiro encontrado</p>{% endif %}
+    </div>
+  </section>
+
+  <form class="cartao" method="post" novalidate>
+    <h2>Registar passageiro</h2>
+    <div class="campos">
+      <label>Nome<input name="nome" type="text"></label>
+      <label>Email<input name="email" type="text" inputmode="email"></label>
+      <label>Documento de identificação<input name="documento" type="text"></label>
+      <label>Data de nascimento<input name="data_nascimento" type="date"></label>
+    </div>
+    {% if not pode('GERIR_OUTROS_PASSAGEIROS') %}
+    <p class="meta">Um cliente só pode registar o passageiro com o email da sua conta</p>
+    {% endif %}
+    <div class="acoes"><button class="botao" type="submit">Registar passageiro</button></div>
+  </form>
+</div>
+{% endblock %}

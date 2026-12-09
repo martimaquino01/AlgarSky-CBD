@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block titulo %}Criar conta{% endblock %}
+{% block entrada %}
+<form class="cartao" method="post" novalidate>
+  <a class="marca" href="{{ url_for('login') }}"><span class="marca-sinal"></span>AlgarSky</a>
+  <h2>Criar conta de cliente</h2>
+  <label>Email<input name="email" type="text" inputmode="email" autocomplete="email"></label>
+  <label>Palavra-passe<input name="password" type="password" autocomplete="new-password"></label>
+  <label>Nome<input name="nome" type="text" autocomplete="name"></label>
+  <label>Documento de identificação<input name="documento" type="text"></label>
+  <label>Data de nascimento<input name="data_nascimento" type="date"></label>
+  <div class="acoes">
+    <button class="botao" type="submit">Criar conta</button>
+    <a href="{{ url_for('login') }}">Já tenho conta</a>
+  </div>
+  {% include '_bd.html' %}
+</form>
+{% endblock %}

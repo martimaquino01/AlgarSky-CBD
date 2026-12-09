@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}{% endblock %} · AlgarSky</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400&family=IBM+Plex+Sans:wght@400;500&display=swap">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+{% if session.id_utilizador %}
+  {% set pagina = request.endpoint %}
+  <div class="app">
+    <aside class="lateral">
+      <a class="marca" href="{{ url_for('voos') }}"><span class="marca-sinal"></span>AlgarSky</a>
+      <nav>
+        <a href="{{ url_for('voos') }}" class="{{ 'ativo' if pagina == 'voos' }}">Voos</a>
+        <a href="{{ url_for('reservas') }}" class="{{ 'ativo' if pagina in ('reservas', 'reserva') }}">Reservas</a>
+        <a href="{{ url_for('passageiros') }}" class="{{ 'ativo' if pagina == 'passageiros' }}">Passageiros</a>
+        {% if pode('GERIR_VOOS') %}
+        <a href="{{ url_for('relatorios') }}" class="{{ 'ativo' if pagina == 'relatorios' }}">Relatórios</a>
+        {% endif %}
+        {% if pode('GERIR_UTILIZADORES') %}
+        <a href="{{ url_for('utilizadores') }}" class="{{ 'ativo' if pagina == 'utilizadores' }}">Utilizadores</a>
+        {% endif %}
+      </nav>
+      <div class="sessao">
+        <span>{{ session.email }}</span>
+        <span class="meta">{{ session.perfis | map('rotulo') | join(', ') }}</span>
+        <a href="{{ url_for('sair') }}">Sair</a>
+        {% include '_bd.html' %}
+      </div>
+    </aside>
+    <main class="conteudo">
+      {% include '_avisos.html' %}
+      {% block conteudo %}{% endblock %}
+    </main>
+  </div>
+{% else %}
+  <main class="entrada">
+    {% include '_avisos.html' %}
+    {% block entrada %}{% endblock %}
+  </main>
+{% endif %}
+</body>
+</html>

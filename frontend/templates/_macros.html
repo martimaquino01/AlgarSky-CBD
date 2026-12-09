@@ -1,0 +1,15 @@
+{% macro estado(valor) -%}
+<span class="estado estado-{{ valor | lower }}">{{ valor | rotulo }}</span>
+{%- endmacro %}
+
+{% macro ocupacao(pct) -%}
+{% set pct = pct or 0 %}
+<span class="ocupacao{{ ' alta' if pct >= 90 }}">
+  <span class="barra"><span style="width: {{ [pct, 100] | min }}%"></span></span>
+  <span class="num">{{ '%.0f' | format(pct) }}%</span>
+</span>
+{%- endmacro %}
+
+{% macro rota(origem, destino) -%}
+<span class="mono">{{ origem }} → {{ destino }}</span>
+{%- endmacro %}

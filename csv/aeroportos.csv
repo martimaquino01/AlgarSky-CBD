@@ -1,0 +1,17 @@
+id_aeroporto;codigo;nome;cidade;pais
+1;FAO;Aeroporto Gago Coutinho;Faro;Portugal
+2;LIS;Aeroporto Humberto Delgado;Lisboa;Portugal
+3;OPO;Aeroporto Francisco Sa Carneiro;Porto;Portugal
+4;FNC;Aeroporto da Madeira Cristiano Ronaldo;Funchal;Portugal
+5;PDL;Aeroporto Joao Paulo II;Ponta Delgada;Portugal
+6;TER;Aeroporto das Lajes;Terceira;Portugal
+7;MAD;Aeropuerto Adolfo Suarez Madrid-Barajas;Madrid;Espanha
+8;BCN;Aeropuerto Josep Tarradellas Barcelona-El Prat;Barcelona;Espanha
+9;CDG;Aeroport Paris-Charles de Gaulle;Paris;Franca
+10;LHR;Heathrow Airport;Londres;Reino Unido
+11;AMS;Amsterdam Airport Schiphol;Amesterdao;Paises Baixos
+12;FRA;Flughafen Frankfurt am Main;Frankfurt;Alemanha
+13;FCO;Aeroporto di Roma-Fiumicino;Roma;Italia
+14;DUB;Dublin Airport;Dublin;Irlanda
+15;BRU;Brussels Airport;Bruxelas;Belgica
+16;GVA;Aeroport de Geneve;Genebra;Suica

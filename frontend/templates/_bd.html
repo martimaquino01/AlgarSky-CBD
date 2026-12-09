@@ -1,0 +1,4 @@
+{# Indicador do estado da ligação à base de dados #}
+<span class="estado estado-{{ 'concluido' if bd_ligada else 'cancelado' }} meta">
+  Base de dados {{ 'ligada' if bd_ligada else 'sem ligação' }}
+</span>

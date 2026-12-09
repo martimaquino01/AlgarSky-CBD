@@ -1,0 +1,115 @@
+{% extends 'base.html' %}
+{% import '_macros.html' as m %}
+{% block titulo %}Relatórios{% endblock %}
+{% block conteudo %}
+<header class="cabecalho">
+  <h1>Relatórios</h1>
+  <p class="secundario">Ocupação, procura, receitas, cancelamentos e histórico de operações (RR01 a RR06)</p>
+</header>
+
+<div class="grelha grelha-2-1">
+  <section class="cartao cartao-tabela">
+    <form class="cartao-topo" method="get" novalidate>
+      <h2>Voos com ocupação elevada</h2>
+      <div class="filtros">
+        <label>A partir de (%)<input name="limiar" type="number" inputmode="decimal" value="{{ '%.0f' | format(f.limiar) }}"></label>
+        <button class="botao botao-secundario" type="submit">Ver</button>
+      </div>
+    </form>
+    <div class="rolar">
+      <table>
+        <thead><tr><th>Voo</th><th>Rota</th><th>Partida</th><th>Estado</th><th>Ocupação</th></tr></thead>
+        <tbody>
+          {% for v in ocupacao %}
+          <tr>
+            <td class="mono">{{ v.id_voo }}</td>
+            <td class="mono">{{ v.rota }}</td>
+            <td>{{ v.partida | dt }}</td>
+            <td>{{ m.estado(v.estado) }}</td>
+            <td>{{ m.ocupacao(v.ocupacao) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if not ocupacao %}<p class="vazio">Nenhum voo acima deste valor</p>{% endif %}
+    </div>
+  </section>
+
+  <section class="cartao">
+    <h2>Rotas mais procuradas</h2>
+    {% set maximo = (rotas | map(attribute='bilhetes') | max) if rotas else 1 %}
+    <ol class="lista-barras">
+      {% for r in rotas %}
+      <li>
+        <span class="mono">{{ r.rota }}</span>
+        <span class="barra"><span style="width: {{ 100 * r.bilhetes / maximo }}%"></span></span>
+        <span class="num">{{ r.bilhetes }}</span>
+      </li>
+      {% endfor %}
+    </ol>
+    {% if not rotas %}<p class="meta">Sem bilhetes emitidos</p>{% endif %}
+  </section>
+</div>
+
+<div class="grelha grelha-2">
+  <section class="cartao cartao-tabela">
+    <div class="cartao-topo"><h2>Receitas por mês</h2></div>
+    <div class="rolar">
+      <table>
+        <thead><tr><th>Mês</th><th class="num">Pagamentos</th><th class="num">Receita</th></tr></thead>
+        <tbody>
+          {% for r in receitas %}
+          <tr><td class="mono">{{ r.mes }}</td><td class="num">{{ r.pagamentos }}</td><td class="num">{{ r.receita | eur }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="cartao cartao-tabela">
+    <div class="cartao-topo"><h2>Cancelamentos de reservas por mês</h2></div>
+    <div class="rolar">
+      <table>
+        <thead><tr><th>Mês</th><th class="num">Cancelamentos</th></tr></thead>
+        <tbody>
+          {% for c in cancelamentos %}
+          <tr><td class="mono">{{ c.mes }}</td><td class="num">{{ c.cancelamentos }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<section class="cartao cartao-tabela">
+  <form class="cartao-topo filtros" method="get" novalidate>
+    <input type="hidden" name="limiar" value="{{ '%.0f' | format(f.limiar) }}">
+    <label class="largo">Utilizador (email)<input name="email" type="text" value="{{ f.email or '' }}"></label>
+    <label>Operação
+      <select name="tipo">
+        <option value="">Todas</option>
+        {% for t in tipos %}<option value="{{ t }}" {{ 'selected' if f.tipo == t }}>{{ t | rotulo }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>De<input name="de" type="date" value="{{ f.de or '' }}"></label>
+    <label>Até<input name="ate" type="date" value="{{ f.ate or '' }}"></label>
+    <button class="botao botao-secundario" type="submit">Filtrar histórico</button>
+  </form>
+  <div class="rolar">
+    <table>
+      <thead><tr><th>Data</th><th>Utilizador</th><th>Operação</th><th>Descrição</th></tr></thead>
+      <tbody>
+        {% for e in historico %}
+        <tr>
+          <td>{{ e.data_evento | dt }}</td>
+          <td>{{ e.email }}</td>
+          <td>{{ e.tipo_evento | rotulo }}</td>
+          <td class="secundario quebrar">{{ e.descricao }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if not historico %}<p class="vazio">Nenhuma operação com estes filtros</p>{% endif %}
+  </div>
+</section>
+{% endblock %}
