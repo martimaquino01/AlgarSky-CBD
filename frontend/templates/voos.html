@@ -7,56 +7,6 @@
   <p class="secundario">Partidas previstas, estado e ocupação de cada voo</p>
 </header>
 
-<section class="cartao cartao-tabela">
-  <form class="cartao-topo filtros" method="get" novalidate>
-    <label>Origem
-      <select name="origem">
-        <option value="">Todas</option>
-        {% for a in aeroportos %}
-        <option value="{{ a.codigo }}" {{ 'selected' if filtro.origem == a.codigo }}>{{ a.codigo }} · {{ a.cidade }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <label>Destino
-      <select name="destino">
-        <option value="">Todos</option>
-        {% for a in aeroportos %}
-        <option value="{{ a.codigo }}" {{ 'selected' if filtro.destino == a.codigo }}>{{ a.codigo }} · {{ a.cidade }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <label>Desde
-      <select name="dias">
-        {% for valor, texto in [(1, 'Ontem'), (7, 'Há 7 dias'), (30, 'Há 30 dias')] %}
-        <option value="{{ valor }}" {{ 'selected' if filtro.dias == valor }}>{{ texto }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <button class="botao botao-secundario" type="submit">Filtrar</button>
-  </form>
-  <div class="rolar">
-    <table>
-      <thead>
-        <tr><th>Voo</th><th>Rota</th><th>Avião</th><th>Partida prevista</th><th>Chegada prevista</th><th>Estado</th><th>Ocupação</th></tr>
-      </thead>
-      <tbody>
-        {% for v in voos %}
-        <tr>
-          <td class="mono">{{ v.id_voo }}</td>
-          <td>{{ m.rota(v.origem, v.destino) }}</td>
-          <td class="mono">{{ v.matricula }}</td>
-          <td>{{ v.partida | dt }}</td>
-          <td>{{ v.chegada | dt }}</td>
-          <td>{{ m.estado(v.estado) }}</td>
-          <td>{{ m.ocupacao(v.ocupacao) }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    {% if not voos %}<p class="vazio">Não há voos com estes filtros</p>{% endif %}
-  </div>
-</section>
-
 {# Formulários só para quem gere voos. Mostrar ou esconder é só navegação:
    a permissão é verificada pela base de dados (SP_VALIDAR_PERMISSAO). #}
 {% if pode('GERIR_VOOS') %}
@@ -127,6 +77,57 @@
   </form>
 </div>
 {% endif %}
+
+<section class="cartao cartao-tabela">
+  <form class="cartao-topo filtros" method="get" novalidate>
+    <label>Origem
+      <select name="origem">
+        <option value="">Todas</option>
+        {% for a in aeroportos %}
+        <option value="{{ a.codigo }}" {{ 'selected' if filtro.origem == a.codigo }}>{{ a.codigo }} · {{ a.cidade }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Destino
+      <select name="destino">
+        <option value="">Todos</option>
+        {% for a in aeroportos %}
+        <option value="{{ a.codigo }}" {{ 'selected' if filtro.destino == a.codigo }}>{{ a.codigo }} · {{ a.cidade }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Desde
+      <select name="dias">
+        {% for valor, texto in [(1, 'Ontem'), (7, 'Há 7 dias'), (30, 'Há 30 dias')] %}
+        <option value="{{ valor }}" {{ 'selected' if filtro.dias == valor }}>{{ texto }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button class="botao botao-secundario" type="submit">Filtrar</button>
+  </form>
+  <div class="rolar">
+    <table>
+      <thead>
+        <tr><th>Voo</th><th>Rota</th><th>Avião</th><th>Partida prevista</th><th>Chegada prevista</th><th>Estado</th><th>Ocupação</th></tr>
+      </thead>
+      <tbody>
+        {% for v in voos %}
+        <tr>
+          <td class="mono">{{ v.id_voo }}</td>
+          <td>{{ m.rota(v.origem, v.destino) }}</td>
+          <td class="mono">{{ v.matricula }}</td>
+          <td>{{ v.partida | dt }}</td>
+          <td>{{ v.chegada | dt }}</td>
+          <td>{{ m.estado(v.estado) }}</td>
+          <td>{{ m.ocupacao(v.ocupacao) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if not voos %}<p class="vazio">Não há voos com estes filtros</p>{% endif %}
+  </div>
+</section>
+
 
 <script>
   // Agendar voo: propõe a partida (amanhã às 10:00) e calcula a chegada pela distância da rota.

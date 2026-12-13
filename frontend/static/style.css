@@ -178,6 +178,9 @@ input:focus, select:focus { outline: 2px solid var(--destaque); outline-offset: 
 .dados dt { color: var(--texto-3); }
 .dados dd { margin: 0; }
 
+/* formulário ao lado de uma lista: acompanha o scroll */
+.grelha-2-1 > form.cartao, .grelha-2-1 > .grelha:last-child { position: sticky; top: 0; }
+
 /* login e registo: só o formulário, ao centro */
 .entrada { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 400px; margin: 96px auto; padding: 0 16px; }
 
@@ -188,4 +191,6 @@ input:focus, select:focus { outline: 2px solid var(--destaque); outline-offset: 
   .lateral { border-right: 0; border-bottom: 1px solid var(--linha); }
   .lateral nav { flex-direction: row; flex-wrap: wrap; }
   .conteudo { padding: 24px 16px; }
+  .grelha-2-1 > form.cartao { order: -1; position: static; }
+  .grelha-2-1 > .grelha:last-child { position: static; }
 }
