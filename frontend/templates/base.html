@@ -7,7 +7,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400&family=IBM+Plex+Sans:wght@400;500&display=swap">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/flatpickr/flatpickr.min.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  {# calendário (flatpickr, licença MIT) em português, para as datas ficarem sempre dd/mm/aaaa e 24 h #}
+  <script src="{{ url_for('static', filename='vendor/flatpickr/flatpickr.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='vendor/flatpickr/pt.js') }}"></script>
 </head>
 <body>
 {% if session.id_utilizador %}
@@ -46,5 +50,13 @@
     {% block entrada %}{% endblock %}
   </main>
 {% endif %}
+<script>
+  // campos com data-calendario: só a data (dd/mm/aaaa); com data-calendario="hora": data e hora (dd/mm/aaaa hh:mm)
+  document.querySelectorAll('input[data-calendario]').forEach(function (campo) {
+    var comHora = campo.dataset.calendario === 'hora';
+    flatpickr(campo, { locale: Object.assign({}, flatpickr.l10ns.pt, { firstDayOfWeek: 1 }), dateFormat: comHora ? 'd/m/Y H:i' : 'd/m/Y',
+                       enableTime: comHora, time_24hr: true, allowInput: true });
+  });
+</script>
 </body>
 </html>

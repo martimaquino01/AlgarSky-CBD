@@ -28,7 +28,7 @@
     <label>Nome<input name="nome" type="text"></label>
     <label>Email<input name="email" type="text" inputmode="email" value="{{ session.email }}"></label>
     <label>Documento de identificação<input name="documento" type="text"></label>
-    <label>Data de nascimento<input name="data_nascimento" type="date"></label>
+    <label>Data de nascimento<input name="data_nascimento" type="text" data-calendario placeholder="dd/mm/aaaa" autocomplete="off"></label>
   </div>
   <p class="meta">Use o email da sua conta</p>
   <div class="acoes"><button class="botao" type="submit">Guardar</button></div>
@@ -76,7 +76,7 @@
       <label>Nome<input name="nome" type="text"></label>
       <label>Email<input name="email" type="text" inputmode="email"></label>
       <label>Documento de identificação<input name="documento" type="text"></label>
-      <label>Data de nascimento<input name="data_nascimento" type="date"></label>
+      <label>Data de nascimento<input name="data_nascimento" type="text" data-calendario placeholder="dd/mm/aaaa" autocomplete="off"></label>
     </div>
     {% if not pode('GERIR_OUTROS_PASSAGEIROS') %}
     <p class="meta">Um cliente só pode registar o passageiro com o email da sua conta</p>
