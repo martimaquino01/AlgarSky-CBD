@@ -17,7 +17,7 @@
       <label>Rota
         <select name="id_rota" id="agendar-rota">
           {% for r in rotas %}
-          <option value="{{ r.id_rota }}" data-km="{{ r.distancia_km }}">{{ r.origem }} → {{ r.destino }} · {{ r.distancia_km }} km</option>
+          <option value="{{ r.id_rota }}" data-km="{{ r.distancia_km }}">{{ r.origem }} → {{ r.destino }} · {{ r.distancia_km | pt }} km</option>
           {% endfor %}
         </select>
       </label>
@@ -28,8 +28,8 @@
           {% endfor %}
         </select>
       </label>
-      <label>Partida<input name="partida" id="agendar-partida" type="datetime-local"></label>
-      <label>Chegada<input name="chegada" id="agendar-chegada" type="datetime-local"></label>
+      <label>Partida<input name="partida" id="agendar-partida" type="text" data-calendario="hora" placeholder="dd/mm/aaaa hh:mm" autocomplete="off"></label>
+      <label>Chegada<input name="chegada" id="agendar-chegada" type="text" data-calendario="hora" placeholder="dd/mm/aaaa hh:mm" autocomplete="off"></label>
       <p class="meta">A chegada é calculada pela distância (750 km/h + 30 min) e pode ser alterada</p>
     </div>
     <div class="acoes"><button class="botao" type="submit">Agendar voo</button></div>
@@ -50,7 +50,7 @@
           {% for e in estados %}<option value="{{ e }}">{{ e | rotulo }}</option>{% endfor %}
         </select>
       </label>
-      <label>Hora real de partida ou chegada<input name="data_hora" type="datetime-local"></label>
+      <label>Hora real de partida ou chegada<input name="data_hora" type="text" data-calendario="hora" placeholder="dd/mm/aaaa hh:mm" autocomplete="off"></label>
       <p class="meta">Se ficar vazia, a base de dados usa a hora atual</p>
     </div>
     <div class="acoes"><button class="botao" type="submit">Alterar estado</button></div>
@@ -71,7 +71,7 @@
           </select>
         </label>
       </div>
-      <label>Distância (km)<input name="distancia" type="number" inputmode="decimal"></label>
+      <label>Distância (km)<input name="distancia" type="text" inputmode="decimal"></label>
     </div>
     <div class="acoes"><button class="botao" type="submit">Criar rota</button></div>
   </form>
@@ -136,21 +136,29 @@
     var rota = document.getElementById('agendar-rota');
     if (!rota) return;
     var partida = document.getElementById('agendar-partida'), chegada = document.getElementById('agendar-chegada');
+    // datas no formato português: dd/mm/aaaa hh:mm (24 h)
     function texto(d) {
       var z = function (n) { return String(n).padStart(2, '0'); };
-      return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + 'T' + z(d.getHours()) + ':' + z(d.getMinutes());
+      return z(d.getDate()) + '/' + z(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + z(d.getHours()) + ':' + z(d.getMinutes());
+    }
+    function lerData(t) {
+      var m = /^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2})$/.exec(t.trim());
+      return m ? new Date(m[3], m[2] - 1, m[1], m[4], m[5]) : null;
     }
     function calcularChegada() {
-      if (!partida.value) return;
+      var d = lerData(partida.value);
+      if (!d) return;
       var km = parseFloat(rota.selectedOptions[0].dataset.km);
       var minutos = Math.round((km / 750 + 0.5) * 60);
-      chegada.value = texto(new Date(new Date(partida.value).getTime() + minutos * 60000));
+      var fim = new Date(d.getTime() + minutos * 60000);
+      if (chegada._flatpickr) chegada._flatpickr.setDate(fim, false); else chegada.value = texto(fim);
     }
     if (!partida.value) {
       var amanha = new Date(); amanha.setDate(amanha.getDate() + 1); amanha.setHours(10, 0, 0, 0);
       partida.value = texto(amanha);
     }
     rota.addEventListener('change', calcularChegada);
+    partida.addEventListener('input', calcularChegada);
     partida.addEventListener('change', calcularChegada);
     calcularChegada();
   })();

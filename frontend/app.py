@@ -27,14 +27,33 @@ def campo(nome):
 
 
 def numero(nome):
+    """Número escrito à portuguesa: aceita '178,50' e '1 478'."""
     valor = campo(nome)
-    return float(valor) if valor else None
+    return float(valor.replace(' ', '').replace(',', '.')) if valor else None
+
+
+def texto_para_data(valor):
+    """'31/12/2026' ou '31/12/2026 16:00' (formato português, 24 h) -> datetime.
+    Erro (ValueError) se não for uma data válida."""
+    valor = (valor or '').strip()
+    if not valor:
+        return None
+    return datetime.strptime(valor, '%d/%m/%Y %H:%M' if ' ' in valor else '%d/%m/%Y')
 
 
 def data_hora(nome):
-    """Campos date/datetime-local do HTML ('2026-12-10' ou '2026-12-10T10:30')."""
-    valor = campo(nome)
-    return datetime.fromisoformat(valor) if valor else None
+    """Campo de data ou data e hora do formulário (dd/mm/aaaa ou dd/mm/aaaa hh:mm)."""
+    return texto_para_data(campo(nome))
+
+
+def data_iso(valor):
+    """Data dos filtros (dd/mm/aaaa) -> 'aaaa-mm-dd' para as consultas. None se vazia ou inválida."""
+    try:
+        data = texto_para_data(valor)
+        return data.strftime('%Y-%m-%d') if data else None
+    except ValueError:
+        flash(f'Data inválida: {valor} (use dd/mm/aaaa).', 'erro')
+        return None
 
 
 def executar(mensagem_ok, acao):
@@ -48,7 +67,7 @@ def executar(mensagem_ok, acao):
         flash(str(e), 'erro')
     except ValueError:
         # só acontece se o texto não puder ser convertido para NUMBER/DATE (parâmetros dos procedimentos)
-        flash('Um dos campos não tem um número ou uma data', 'erro')
+        flash('Um dos campos não tem um número ou uma data válida (datas: dd/mm/aaaa hh:mm).', 'erro')
     return None
 
 
@@ -114,6 +133,19 @@ def rotulo(valor):
 @app.template_filter('dt')
 def formatar_data(valor, formato='%d/%m/%Y %H:%M'):
     return valor.strftime(formato) if valor else '—'
+
+
+@app.template_filter('pt')
+def formatar_numero(valor, casas=0):
+    """1478.0 -> '1 478' ; 94.4 com casas=1 -> '94,4' (separadores portugueses)."""
+    texto = f'{valor or 0:,.{casas}f}'
+    return texto.replace(',', ' ').replace('.', ',')
+
+
+@app.template_filter('mes')
+def formatar_mes(valor):
+    """'2026-12' -> '12/2026'"""
+    return f'{valor[5:7]}/{valor[:4]}' if valor else '—'
 
 
 @app.template_filter('eur')
@@ -314,7 +346,7 @@ def reservar():
                                 id_passageiro=campo('id_passageiro'), voo=campo('id_voo')))
 
     p = {'origem': request.args.get('origem') or None, 'destino': request.args.get('destino') or None,
-         'data': request.args.get('data') or datetime.now().strftime('%Y-%m-%d'),
+         'data': request.args.get('data') or datetime.now().strftime('%d/%m/%Y'),
          'id_passageiro': request.args.get('id_passageiro') or None,
          'voo': request.args.get('voo', type=int)}
     voos_encontrados, voo, mapa = [], None, []
@@ -348,7 +380,8 @@ def reservar():
                   AND v.estado IN ('AGENDADO', 'ATRASADO')
                   AND v.data_partida_prevista >= GREATEST(SYSDATE, TO_DATE(:data, 'YYYY-MM-DD'))
                 ORDER BY v.data_partida_prevista
-                FETCH FIRST 8 ROWS ONLY''', origem=p['origem'], destino=p['destino'], data=p['data'])
+                FETCH FIRST 8 ROWS ONLY''', origem=p['origem'], destino=p['destino'],
+                data=data_iso(p['data']) or datetime.now().strftime('%Y-%m-%d'))
         if p['voo']:
             linha = consultar('''
                 SELECT v.id_voo, o.codigo AS origem, o.cidade AS cidade_origem, d.codigo AS destino,
@@ -586,7 +619,7 @@ def relatorios():
               AND (:de IS NULL OR e.data_evento >= TO_DATE(:de, 'YYYY-MM-DD'))
               AND (:ate IS NULL OR e.data_evento < TO_DATE(:ate, 'YYYY-MM-DD') + 1)
             ORDER BY e.data_evento DESC
-            FETCH FIRST 100 ROWS ONLY''', email=f['email'], tipo=f['tipo'], de=f['de'], ate=f['ate'])
+            FETCH FIRST 100 ROWS ONLY''', email=f['email'], tipo=f['tipo'], de=data_iso(f['de']), ate=data_iso(f['ate']))
         # Fase 3: regra de risco (quebra brusca na procura) e últimas operações auditadas
         alertas = consultar('''
             SELECT rota, bilhetes_30_dias_anteriores AS antes, bilhetes_ultimos_30_dias AS agora, variacao_pct

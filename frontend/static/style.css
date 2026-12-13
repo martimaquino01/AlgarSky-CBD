@@ -181,6 +181,10 @@ input:focus, select:focus { outline: 2px solid var(--destaque); outline-offset: 
 /* formulário ao lado de uma lista: acompanha o scroll */
 .grelha-2-1 > form.cartao, .grelha-2-1 > .grelha:last-child { position: sticky; top: 0; }
 
+/* calendário (flatpickr) com a cor do site */
+.flatpickr-day.selected, .flatpickr-day.selected:hover { background: var(--destaque); border-color: var(--destaque); }
+.flatpickr-day.today { border-color: var(--destaque); }
+
 /* login e registo: só o formulário, ao centro */
 .entrada { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 400px; margin: 96px auto; padding: 0 16px; }
 

@@ -19,7 +19,7 @@
         {% for a in aeroportos %}<option value="{{ a.codigo }}" {{ 'selected' if p.destino == a.codigo }}>{{ a.cidade }} ({{ a.codigo }})</option>{% endfor %}
       </select>
     </label>
-    <label>A partir de<input name="data" type="date" value="{{ p.data }}"></label>
+    <label>A partir de<input name="data" type="text" data-calendario placeholder="dd/mm/aaaa" autocomplete="off" value="{{ p.data }}"></label>
     <button class="botao botao-claro" type="submit">Procurar voos</button>
   </form>
 </section>
@@ -34,7 +34,7 @@
   {# 2. Voos encontrados #}
   {% if p.origem and p.destino %}
   <section class="grelha">
-    <h2>{{ p.origem }} → {{ p.destino }} · voos a partir de {{ p.data[8:10] }}/{{ p.data[5:7] }}/{{ p.data[:4] }}</h2>
+    <h2>{{ p.origem }} → {{ p.destino }} · voos a partir de {{ p.data }}</h2>
     {% for v in voos %}
     {% set m = (v.minutos or 0) | int %}
     <article class="voo-cartao">
@@ -108,7 +108,7 @@
           <div class="campos-linha">
             <label>Lugar<input class="lugar-escolhido" type="text" readonly placeholder="no mapa"></label>
             {% if pode('GERIR_OUTROS_PASSAGEIROS') %}
-            <label>Preço (€)<input form="form-lugar" name="preco" type="number" inputmode="decimal" value="{{ voo.preco_sugerido }}"></label>
+            <label>Preço (€)<input form="form-lugar" name="preco" type="text" inputmode="decimal" value="{{ voo.preco_sugerido }}"></label>
             {% else %}
             <label>Preço<span class="valor-fixo">{{ voo.preco_sugerido | eur }}</span></label>
             <input form="form-lugar" type="hidden" name="preco" value="{{ voo.preco_sugerido }}">

@@ -59,7 +59,7 @@
         <thead><tr><th>Mês</th><th class="num">Pagamentos</th><th class="num">Receita</th></tr></thead>
         <tbody>
           {% for r in receitas %}
-          <tr><td class="mono">{{ r.mes }}</td><td class="num">{{ r.pagamentos }}</td><td class="num">{{ r.receita | eur }}</td></tr>
+          <tr><td class="mono">{{ r.mes | mes }}</td><td class="num">{{ r.pagamentos }}</td><td class="num">{{ r.receita | eur }}</td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -73,7 +73,7 @@
         <thead><tr><th>Mês</th><th class="num">Cancelamentos</th></tr></thead>
         <tbody>
           {% for c in cancelamentos %}
-          <tr><td class="mono">{{ c.mes }}</td><td class="num">{{ c.cancelamentos }}</td></tr>
+          <tr><td class="mono">{{ c.mes | mes }}</td><td class="num">{{ c.cancelamentos }}</td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -91,8 +91,8 @@
         {% for t in tipos %}<option value="{{ t }}" {{ 'selected' if f.tipo == t }}>{{ t | rotulo }}</option>{% endfor %}
       </select>
     </label>
-    <label>De<input name="de" type="date" value="{{ f.de or '' }}"></label>
-    <label>Até<input name="ate" type="date" value="{{ f.ate or '' }}"></label>
+    <label>De<input name="de" type="text" data-calendario placeholder="dd/mm/aaaa" autocomplete="off" value="{{ f.de or '' }}"></label>
+    <label>Até<input name="ate" type="text" data-calendario placeholder="dd/mm/aaaa" autocomplete="off" value="{{ f.ate or '' }}"></label>
     <button class="botao botao-secundario" type="submit">Filtrar histórico</button>
   </form>
   <div class="rolar">
@@ -124,7 +124,7 @@
           <td class="mono">{{ a.rota | replace('->', '→') }}</td>
           <td class="num">{{ a.antes }}</td>
           <td class="num">{{ a.agora }}</td>
-          <td class="num"><span class="queda">{{ '%.1f' | format(a.variacao_pct or 0) }}%</span></td>
+          <td class="num"><span class="queda">{{ a.variacao_pct | pt(1) }}%</span></td>
         </tr>
         {% endfor %}
       </tbody>

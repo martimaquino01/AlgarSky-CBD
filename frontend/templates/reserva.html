@@ -58,14 +58,14 @@
         <strong>Voo {{ voo.id_voo }} · {{ voo.origem }} → {{ voo.destino }}</strong>
         <a href="{{ url_for('reserva', id_reserva=r.id_reserva) }}">Mudar de voo</a>
       </div>
-      <p class="secundario">{{ voo.partida | dt }} · {{ voo.designacao }} · {{ voo.capacidade }} lugares · {{ voo.distancia_km }} km</p>
+      <p class="secundario">{{ voo.partida | dt }} · {{ voo.designacao }} · {{ voo.capacidade }} lugares · {{ voo.distancia_km | pt }} km</p>
       <form method="post" action="{{ url_for('emitir_bilhete', id_reserva=r.id_reserva) }}" novalidate>
         <input type="hidden" name="id_voo" value="{{ voo.id_voo }}">
         {% include '_mapa.html' %}
         <div class="campos-linha campos-bilhete">
           <label>Lugar escolhido<input class="lugar-escolhido" type="text" value="" readonly placeholder="clique num lugar"></label>
           {% if pode('GERIR_OUTROS_PASSAGEIROS') %}
-          <label>Preço (€)<input name="preco" type="number" inputmode="decimal" value="{{ voo.preco_sugerido }}"></label>
+          <label>Preço (€)<input name="preco" type="text" inputmode="decimal" value="{{ voo.preco_sugerido }}"></label>
           {% else %}
           <label>Preço<span class="valor-fixo">{{ voo.preco_sugerido | eur }}</span></label>
           <input type="hidden" name="preco" value="{{ voo.preco_sugerido }}">
@@ -136,7 +136,7 @@
       <h2>Registar pagamento</h2>
       <div class="campos">
         {% if pode('GERIR_OUTROS_PASSAGEIROS') %}
-        <label>Valor (€)<input name="valor" type="number" inputmode="decimal" value="{{ '%.2f' | format(em_falta) if em_falta > 0 }}"></label>
+        <label>Valor (€)<input name="valor" type="text" inputmode="decimal" value="{{ em_falta | pt(2) if em_falta > 0 }}"></label>
         {% else %}
         <label>A pagar<span class="valor-fixo">{{ em_falta | eur }}</span></label>
         <input type="hidden" name="valor" value="{{ '%.2f' | format(em_falta) }}">

@@ -8,7 +8,7 @@
   <label>Palavra-passe<input name="password" type="password" autocomplete="new-password"></label>
   <label>Nome<input name="nome" type="text" autocomplete="name"></label>
   <label>Documento de identificação<input name="documento" type="text"></label>
-  <label>Data de nascimento<input name="data_nascimento" type="date"></label>
+  <label>Data de nascimento<input name="data_nascimento" type="text" data-calendario placeholder="dd/mm/aaaa" autocomplete="off"></label>
   <div class="acoes">
     <button class="botao" type="submit">Criar conta</button>
     <a href="{{ url_for('login') }}">Já tenho conta</a>
