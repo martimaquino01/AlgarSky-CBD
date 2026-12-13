@@ -58,17 +58,14 @@ BEGIN
         SP_ERRO(p_origem, -20011, 'O utilizador ' || p_id_utilizador || ' nao tem a permissao ' || p_permissao || '.');
     END IF;
 
-    -- Fase 3: guarda na sessao quem esta a usar a aplicacao. Os triggers de
-    -- auditoria leem-no com SYS_CONTEXT('USERENV', 'CLIENT_IDENTIFIER').
+    -- Fase 3: guarda na sessao o utilizador da aplicacao (usado na auditoria)
     DBMS_SESSION.SET_IDENTIFIER(TO_CHAR(p_id_utilizador));
 END;
 /
 
--- Um cliente só pode atuar sobre o seu próprio passageiro: o passageiro com o
--- mesmo email da sua conta (os seus dados, as suas reservas, bilhetes e
--- pagamentos). Quem tem a permissão GERIR_OUTROS_PASSAGEIROS (ADMIN e
--- OPERADOR, ao balcão) pode atuar sobre qualquer passageiro.
--- Chamar depois de SP_VALIDAR_PERMISSAO (que já confirmou que o utilizador existe).
+-- Um cliente só mexe no seu próprio passageiro (o que tem o email da conta).
+-- ADMIN e OPERADOR (GERIR_OUTROS_PASSAGEIROS) podem mexer em qualquer um.
+-- Chamar depois de SP_VALIDAR_PERMISSAO.
 CREATE OR REPLACE PROCEDURE SP_VALIDAR_ACESSO_PASSAGEIRO (
     p_origem           IN VARCHAR2,
     p_id_utilizador    IN NUMBER,
@@ -89,8 +86,7 @@ BEGIN
 END;
 /
 
--- Regista uma operação importante no histórico (EVENTO_SISTEMA) - RF12.
--- Como todas as escritas da camada 2, passa pela camada 1 (SP_TABELA_INSERIR).
+-- Regista uma operação no histórico EVENTO_SISTEMA (RF12), pela camada 1.
 CREATE OR REPLACE PROCEDURE SP_REGISTAR_EVENTO (
     p_id_utilizador IN NUMBER,
     p_tipo          IN VARCHAR2,
@@ -105,11 +101,9 @@ BEGIN
 END;
 /
 
--- Cria uma conta de utilizador e atribui-lhe um perfil.
--- Regras: formato do email; palavra-passe com 8+ caracteres; perfil existente;
--- email não repetido. O registo feito pelo próprio cliente (p_id_criador nulo)
--- só pode criar contas PASSAGEIRO; contas ADMIN/OPERADOR só podem ser criadas
--- por um utilizador com a permissão GERIR_UTILIZADORES (o administrador).
+-- Cria uma conta e dá-lhe um perfil. Valida o email, a palavra-passe (8+
+-- caracteres) e o perfil. No auto-registo (p_id_criador nulo) só cria contas
+-- PASSAGEIRO; contas ADMIN e OPERADOR só o administrador (GERIR_UTILIZADORES).
 CREATE OR REPLACE PROCEDURE SP_REGISTAR_UTILIZADOR (
     p_email         IN  VARCHAR2,
     p_password      IN  VARCHAR2,

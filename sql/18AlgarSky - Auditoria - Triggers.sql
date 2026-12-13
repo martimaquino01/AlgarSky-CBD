@@ -1,29 +1,21 @@
 -- 18 - Fase 3: auditoria
--- Um trigger por tabela principal (UTILIZADOR, PASSAGEIRO, VOO, RESERVA,
--- BILHETE e PAGAMENTO). Cada INSERT, UPDATE ou DELETE fica guardado em
--- AUDITORIA (criada no script 03) com:
---   * quem: utilizador da BD (USER) e utilizador da aplicacao (o id que a
---     camada 2 guarda na sessao em SP_VALIDAR_PERMISSAO);
---   * quando: data_operacao (SYSTIMESTAMP);
---   * a linha antiga (:OLD) e a linha nova (:NEW), em texto.
--- Os valores por omissao das colunas de AUDITORIA preenchem o "quem" e o
--- "quando", por isso cada trigger so indica a tabela, a operacao e as linhas.
--- Os triggers escrevem diretamente em AUDITORIA (e nao atraves da camada 1),
--- porque correm dentro de cada operacao e tem de ser rapidos. Se a operacao
--- for desfeita (ROLLBACK), o registo de auditoria tambem e desfeito: so fica
--- o que foi realmente gravado.
--- Antes: GRANT CREATE TRIGGER TO BSCBD; (ja incluido no role RESOURCE)
+-- Um trigger em cada tabela principal (UTILIZADOR, PASSAGEIRO, VOO, RESERVA,
+-- BILHETE e PAGAMENTO) guarda os INSERT, UPDATE e DELETE em AUDITORIA.
+-- O quem e o quando vem dos DEFAULT da tabela (USER, SYSTIMESTAMP e o id do
+-- utilizador que a camada 2 guarda na sessao); o trigger so passa a linha
+-- antiga (:OLD) e a nova (:NEW).
+-- O trigger corre na mesma transacao: se houver ROLLBACK, a auditoria tambem
+-- e desfeita. Escreve direto na tabela (sem a camada 1) para ser rapido.
 
--- Formata uma data para guardar na linha de auditoria
+-- Data em texto para a auditoria
 CREATE OR REPLACE FUNCTION FN_AUD_DATA (p_data IN DATE) RETURN VARCHAR2 IS
 BEGIN
     RETURN TO_CHAR(p_data, 'YYYY-MM-DD HH24:MI:SS');
 END;
 /
 
--- Grava uma linha em AUDITORIA (chamado por todos os triggers).
--- INSERTING, UPDATING e DELETING so existem dentro do trigger, por isso cada
--- trigger passa a este procedimento o nome da operacao ja em texto.
+-- Insere uma linha em AUDITORIA. A operacao vem ja em texto porque
+-- INSERTING, UPDATING e DELETING so funcionam dentro do trigger.
 CREATE OR REPLACE PROCEDURE SP_REGISTAR_AUDITORIA (
     p_tabela     IN VARCHAR2,
     p_operacao   IN VARCHAR2,
@@ -37,7 +29,7 @@ BEGIN
 END;
 /
 
--- UTILIZADOR (o hash da palavra-passe nao e copiado para a auditoria)
+-- UTILIZADOR (sem o hash da palavra-passe)
 CREATE OR REPLACE TRIGGER TRG_AUD_UTILIZADOR
 AFTER INSERT OR UPDATE OR DELETE ON UTILIZADOR
 FOR EACH ROW
@@ -184,7 +176,7 @@ END;
 /
 
 
--- Verificacao: triggers criados e o seu estado
+-- Verificacao: triggers criados e estado
 SELECT trigger_name, table_name, triggering_event, status
 FROM USER_TRIGGERS
 WHERE trigger_name LIKE 'TRG\_AUD\_%' ESCAPE '\'

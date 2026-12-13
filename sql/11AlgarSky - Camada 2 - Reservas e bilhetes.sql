@@ -32,11 +32,10 @@ EXCEPTION
 END;
 /
 
--- Emite um bilhete de um voo numa reserva. Permissão: GERIR_RESERVAS.
--- Regras: a reserva existe e está PENDENTE; o voo existe, está AGENDADO ou
--- ATRASADO e ainda não partiu; preço > 0; lugar no formato fila+letra; voo não
--- lotado; lugar livre (índice único); passageiro sem outro bilhete no voo;
--- um cliente só emite bilhetes nas reservas do seu próprio passageiro
+-- Emite um bilhete numa reserva. Permissão: GERIR_RESERVAS.
+-- Regras: reserva PENDENTE; voo AGENDADO ou ATRASADO que ainda não partiu;
+-- preço > 0; lugar fila+letra e livre; voo não lotado; o passageiro não tem
+-- outro bilhete no voo; um cliente só usa as reservas do seu passageiro.
 CREATE OR REPLACE PROCEDURE SP_EMITIR_BILHETE (
     p_id_utilizador IN  NUMBER,
     p_id_reserva    IN  NUMBER,
@@ -89,9 +88,8 @@ BEGIN
         SP_ERRO(c_origem, -20010, 'O voo ' || p_id_voo || ' nao existe.');
     END IF;
 
-    -- Bloqueia a linha do voo ate ao fim da transacao (row lock TX). Dois bilhetes
-    -- emitidos ao mesmo tempo para este voo esperam um pelo outro, por isso a contagem
-    -- da lotacao mais abaixo nunca deixa vender mais lugares do que a capacidade.
+    -- FOR UPDATE: dois bilhetes para este voo ao mesmo tempo esperam um pelo
+    -- outro, assim a contagem da lotacao em baixo nunca passa a capacidade
     SELECT estado INTO v_estado_voo FROM VOO WHERE id_voo = p_id_voo FOR UPDATE;
 
     IF v_estado_voo NOT IN ('AGENDADO', 'ATRASADO') OR v_partida <= SYSDATE THEN

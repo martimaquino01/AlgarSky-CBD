@@ -74,15 +74,11 @@ BEGIN
 END;
 /
 
--- SP_GERAR_RESERVAS: p_quantidade tentativas de reserva, cada uma com um
--- bilhete e (se não estiver pendente) um pagamento.
---  * metade das reservas vai para os voos "populares" (id múltiplo de 20),
---    para haver voos quase cheios (RR05);
---  * os lugares são atribuídos por ordem: 1A, 1B, ..., 1F, 2A, ...
---  * não ultrapassa a capacidade do avião e não repete o passageiro no voo;
---  * estados coerentes: voo já realizado -> bilhete UTILIZADO; 8% das
---    reservas são canceladas (bilhete CANCELADO e pagamento REEMBOLSADO);
---    nos voos futuros 10% ficam PENDENTE (sem pagamento).
+-- SP_GERAR_RESERVAS: p_quantidade tentativas de reserva (bilhete + pagamento).
+-- Metade vai para os voos com id múltiplo de 20, para haver voos quase cheios
+-- (RR05). Os lugares vão por ordem (1A, 1B, ...) sem passar a capacidade nem
+-- repetir o passageiro no voo. 8% são canceladas e, nos voos futuros, 10%
+-- ficam pendentes (sem pagamento).
 CREATE OR REPLACE PROCEDURE SP_GERAR_RESERVAS (p_quantidade IN NUMBER) IS
     v_id_passageiro NUMBER;
     v_id_voo        NUMBER;
@@ -185,14 +181,10 @@ BEGIN
 END;
 /
 
--- SP_GERAR_EVENTOS: p_quantidade eventos de sistema nos últimos p_dias dias, com tipo de
--- operação e data aleatórios, distribuídos por igual pelos utilizadores.
--- Um único INSERT ... SELECT em vez de um ciclo com p_quantidade INSERTs
--- (bulk insert: o Oracle faz tudo num só comando):
---  * CONNECT BY level <= n gera n linhas a partir da DUAL;
---  * o CROSS JOIN com UTILIZADOR repete essas n linhas para cada utilizador.
--- Nota: o hint /*+ APPEND */ não ajudava aqui, porque o Oracle ignora-o em
--- tabelas com FOREIGN KEY (EVENTO_SISTEMA tem fk_evento_utilizador).
+-- SP_GERAR_EVENTOS: p_quantidade eventos nos últimos p_dias dias, repartidos
+-- pelos utilizadores. É um só INSERT ... SELECT em vez de um ciclo: o CONNECT BY
+-- gera as linhas e o CROSS JOIN repete-as para cada utilizador.
+-- O APPEND não ajudava, porque o Oracle ignora-o em tabelas com FK.
 CREATE OR REPLACE PROCEDURE SP_GERAR_EVENTOS (
     p_quantidade IN NUMBER,
     p_dias       IN NUMBER DEFAULT 365   -- Fase 3: periodo (em dias) das datas geradas
@@ -224,11 +216,11 @@ END;
 /
 
 -- Executar os geradores
--- Fase 3: mais volume, para analisar as queries (EXPLAIN PLAN), os indices e o
--- expurgo de historico (na fase 2 eram 320 voos, 5 000 reservas e 100 000 eventos):
---   3 200 voos: 8 por dia, desde ha 380 dias ate daqui a 20 dias
+-- Fase 3: mais dados para analisar as queries e o expurgo (na fase 2 eram 320
+-- voos, 5 000 reservas e 100 000 eventos):
+--   3 200 voos (8 por dia, de ha 380 dias ate daqui a 20)
 --   50 000 tentativas de reserva
---   1 000 000 de eventos nos ultimos 3 anos (os mais antigos vao para o historico)
+--   1 000 000 de eventos nos ultimos 3 anos
 BEGIN
     SP_GERAR_VOOS(TRUNC(SYSDATE) - 380, 400, 8);
     SP_GERAR_RESERVAS(50000);

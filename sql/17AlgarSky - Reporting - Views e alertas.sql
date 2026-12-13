@@ -1,11 +1,9 @@
--- 17 - Fase 3: reporting (views e materialized view)
--- 5 views + 1 materialized view, com agregacoes (SUM, COUNT, AVG), rankings
--- (RANK e DENSE_RANK) e duas regras de alerta (ocupacao elevada e quebra brusca
--- na procura de uma rota). Antes: GRANT CREATE VIEW, CREATE MATERIALIZED VIEW TO BSCBD;
+-- 17 - Fase 3: views de reporting
+-- Agregacoes (SUM, COUNT, AVG), rankings (RANK, DENSE_RANK) e alertas.
+-- Antes, com o SYSTEM: GRANT CREATE VIEW, CREATE MATERIALIZED VIEW TO BSCBD;
 
--- V_OCUPACAO_VOOS (RR01 + RR05): ocupacao de cada voo e alerta de ocupacao elevada.
--- Faz o mesmo que FN_TAXA_OCUPACAO, mas para todos os voos numa so consulta
--- (um GROUP BY em vez de duas consultas por voo).
+-- Ocupacao de cada voo (RR01) e alerta a partir dos 90% (RR05).
+-- Da o mesmo que FN_TAXA_OCUPACAO, mas calcula todos os voos de uma vez.
 CREATE OR REPLACE VIEW V_OCUPACAO_VOOS AS
 SELECT v.id_voo,
        o.codigo || ' -> ' || d.codigo                           AS rota,
@@ -27,9 +25,8 @@ JOIN TIPO_AVIAO t ON t.id_tipo_aviao = a.id_tipo_aviao
 LEFT JOIN BILHETE b ON b.id_voo = v.id_voo AND b.estado <> 'CANCELADO'
 GROUP BY v.id_voo, o.codigo, d.codigo, v.data_partida_prevista, v.estado, t.capacidade_maxima;
 
--- V_RANKING_ROTAS (RR02): rotas mais procuradas.
--- RANK pelo numero de bilhetes (empates saltam lugares: 1, 1, 3) e
--- DENSE_RANK pela receita (empates nao saltam lugares: 1, 1, 2).
+-- Rotas mais procuradas (RR02). RANK salta lugares nos empates (1, 1, 3)
+-- e DENSE_RANK nao salta (1, 1, 2).
 CREATE OR REPLACE VIEW V_RANKING_ROTAS AS
 SELECT o.codigo || ' -> ' || d.codigo                  AS rota,
        COUNT(DISTINCT v.id_voo)                        AS voos,
@@ -46,9 +43,8 @@ JOIN AEROPORTO d ON d.id_aeroporto = r.id_aeroporto_destino
 WHERE b.estado <> 'CANCELADO'
 GROUP BY o.codigo, d.codigo;
 
--- V_RANKING_DESTINOS: destinos mais procurados a partir de cada aeroporto.
--- PARTITION BY recomeca o ranking em cada aeroporto de origem (tal como o
--- exemplo do enunciado: artistas mais ouvidos por genero).
+-- Destinos mais procurados a partir de cada aeroporto
+-- (com PARTITION BY o ranking recomeca em cada origem).
 CREATE OR REPLACE VIEW V_RANKING_DESTINOS AS
 SELECT o.codigo                                          AS origem,
        d.codigo                                          AS destino,
@@ -63,11 +59,8 @@ JOIN AEROPORTO d ON d.id_aeroporto = r.id_aeroporto_destino
 WHERE b.estado <> 'CANCELADO'
 GROUP BY o.codigo, d.codigo, d.cidade;
 
--- MV_RECEITAS_MENSAIS (RR03): receitas por mes.
--- Materialized view: o resultado fica guardado numa tabela e a consulta nao
--- volta a somar todos os pagamentos de cada vez que o relatorio e aberto.
--- E atualizada quando se pede (REFRESH COMPLETE ON DEMAND), por exemplo uma
--- vez por dia: EXEC DBMS_MVIEW.REFRESH('MV_RECEITAS_MENSAIS');
+-- Receitas por mes (RR03). O resultado fica guardado e so volta a ser
+-- calculado com: EXEC DBMS_MVIEW.REFRESH('MV_RECEITAS_MENSAIS');
 BEGIN
     EXECUTE IMMEDIATE 'DROP MATERIALIZED VIEW MV_RECEITAS_MENSAIS';
 EXCEPTION
@@ -92,8 +85,7 @@ SELECT TO_CHAR(data_pagamento, 'YYYY-MM')                                 AS mes
 FROM PAGAMENTO
 GROUP BY TO_CHAR(data_pagamento, 'YYYY-MM');
 
--- V_CANCELAMENTOS_MENSAIS (RR04): reservas e cancelamentos por mes, taxa de
--- cancelamento e ranking dos meses com mais cancelamentos.
+-- Reservas e cancelamentos por mes (RR04), com a taxa e o ranking dos meses.
 CREATE OR REPLACE VIEW V_CANCELAMENTOS_MENSAIS AS
 SELECT TO_CHAR(data_reserva, 'YYYY-MM')                                        AS mes,
        COUNT(*)                                                                AS reservas,
@@ -103,9 +95,8 @@ SELECT TO_CHAR(data_reserva, 'YYYY-MM')                                        A
 FROM RESERVA
 GROUP BY TO_CHAR(data_reserva, 'YYYY-MM');
 
--- V_ALERTA_QUEBRA_PROCURA: regra de risco. Compara os bilhetes de cada rota nos
--- voos dos ultimos 30 dias com os 30 dias anteriores. Uma descida de 30% ou
--- mais e uma quebra brusca na procura (como a quebra de streams do enunciado).
+-- Alerta de risco: rotas cujos bilhetes dos ultimos 30 dias cairam 30% ou
+-- mais em relacao aos 30 dias anteriores.
 CREATE OR REPLACE VIEW V_ALERTA_QUEBRA_PROCURA AS
 SELECT rota,
        bilhetes_30_dias_anteriores,
@@ -136,7 +127,7 @@ FROM (
 );
 
 
--- Verificacao: views criadas (e se estao validas)
+-- Verificacao: views criadas e estado
 SELECT object_name, object_type, status
 FROM USER_OBJECTS
 WHERE object_type IN ('VIEW', 'MATERIALIZED VIEW')

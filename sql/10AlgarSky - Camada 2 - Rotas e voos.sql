@@ -1,8 +1,7 @@
 -- 10 - Camada 2: rotas e voos
--- Cria uma rota entre dois aeroportos (indicados pelo código). Permissão: GERIR_VOOS.
--- Regras: os aeroportos existem; distancia ate 20000 km.
--- "Origem diferente do destino" (CHECK ck_rota_aeroportos_distintos) e "rota nao
--- repetida" (UNIQUE uk_rota_origem_destino) ja sao constraints: a camada 1 valida-as.
+-- Cria uma rota entre dois aeroportos (pelo código). Permissão: GERIR_VOOS.
+-- Regras: os aeroportos existem; distancia ate 20000 km. Origem <> destino e
+-- rota nao repetida ja sao constraints (a camada 1 valida-as).
 CREATE OR REPLACE PROCEDURE SP_CRIAR_ROTA (
     p_id_utilizador  IN  NUMBER,
     p_codigo_origem  IN  VARCHAR2,
@@ -75,9 +74,8 @@ BEGIN
         SP_ERRO(c_origem, -20010, 'Nao existe nenhum aviao com a matricula ' || p_matricula || '.');
     END IF;
 
-    -- Bloqueia a linha do aviao ate ao fim da transacao (row lock TX). Se duas sessoes
-    -- agendarem ao mesmo tempo um voo para este aviao, a segunda espera pela primeira,
-    -- por isso a verificacao de sobreposicao de horarios mais abaixo e sempre correta.
+    -- FOR UPDATE: se duas sessoes agendarem este aviao ao mesmo tempo, a segunda
+    -- espera pela primeira (assim a verificacao de horarios em baixo esta certa)
     SELECT estado INTO v_estado FROM AVIAO WHERE id_aviao = v_id_aviao FOR UPDATE;
 
     IF v_estado <> 'ATIVO' THEN
@@ -121,16 +119,13 @@ EXCEPTION
 END;
 /
 
--- Muda o estado de um voo, respeitando o fluxo de estados. Permissão: GERIR_VOOS.
+-- Muda o estado de um voo. Permissão: GERIR_VOOS.
 --     AGENDADO -> ATRASADO | EM_CURSO | CANCELADO
 --     ATRASADO -> EM_CURSO | CANCELADO
 --     EM_CURSO -> CONCLUIDO
---     CONCLUIDO e CANCELADO são estados finais.
--- EM_CURSO guarda a partida real; CONCLUIDO guarda a chegada real e passa os
--- bilhetes válidos a UTILIZADO; CANCELADO cancela os bilhetes válidos.
--- p_data_hora: hora real da partida/chegada (por omissão, agora). Não pode
--- estar no futuro (só se regista o que já aconteceu) e o voo não pode partir
--- mais de 1 hora antes da hora prevista.
+-- Ao concluir, os bilhetes válidos passam a UTILIZADO; ao cancelar, a CANCELADO.
+-- p_data_hora e a hora real (por omissão agora): nao pode estar no futuro nem
+-- ser mais de 1 hora antes da partida prevista.
 CREATE OR REPLACE PROCEDURE SP_ALTERAR_ESTADO_VOO (
     p_id_utilizador IN NUMBER,
     p_id_voo        IN NUMBER,

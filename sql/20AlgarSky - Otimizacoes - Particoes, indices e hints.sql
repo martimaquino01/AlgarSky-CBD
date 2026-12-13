@@ -1,22 +1,18 @@
--- 20 - Fase 3: otimizacoes de desempenho (particoes, indices e hints)
--- Para cada otimizacao: plano de execucao ANTES (EXPLAIN PLAN), a alteracao,
--- plano DEPOIS e o tempo medio das duas versoes. Os resultados e a decisao
--- (manter ou nao) estao explicados no relatorio.
--- Executar depois do 19 (o indice bitmap e sobre o historico do expurgo).
+-- 20 - Fase 3: particoes, indices e hints
+-- Para cada caso: EXPLAIN PLAN antes e depois e o tempo medio das duas versoes.
+-- A decisao (manter ou nao) esta no relatorio. Correr depois do 19.
 SET SERVEROUTPUT ON SIZE UNLIMITED
 SET LINESIZE 200
 SET PAGESIZE 200
 
--- Estatisticas atualizadas: sem elas o otimizador nao sabe quantas linhas
--- tem cada tabela e pode escolher mal o plano.
+-- Estatisticas atualizadas, para o otimizador saber o tamanho das tabelas
 BEGIN
     DBMS_STATS.GATHER_SCHEMA_STATS(USER);
 END;
 /
 
--- Mede o tempo medio de uma consulta (executada p_vezes) em milissegundos.
--- E usada para comparar cada consulta antes e depois de cada otimizacao.
--- SYSTIMESTAMP mede ao microssegundo (DBMS_UTILITY.GET_TIME so mede centesimos).
+-- Tempo medio de uma consulta em ms (corre p_vezes).
+-- Usa SYSTIMESTAMP porque DBMS_UTILITY.GET_TIME so mede centesimos.
 CREATE OR REPLACE PROCEDURE SP_MEDIR_CONSULTA (
     p_descricao IN VARCHAR2,
     p_sql       IN VARCHAR2,
@@ -41,9 +37,8 @@ END;
 
 -- ===========================================================================
 -- 1. PARTICIONAMENTO
--- EVENTO_SISTEMA esta particionada por mes (INTERVAL) e EVENTO_SISTEMA_HIST
--- por ano (script 03). Numa consulta por periodo o Oracle so le as particoes
--- desse periodo (partition pruning). Compara-se com uma copia sem particoes.
+-- EVENTO_SISTEMA tem uma particao por mes e EVENTO_SISTEMA_HIST uma por ano
+-- (script 03). Compara-se com uma copia sem particoes.
 -- ===========================================================================
 PROMPT >>> 1. Particoes criadas automaticamente (INTERVAL)
 SELECT table_name, COUNT(*) AS particoes, SUM(num_rows) AS linhas
@@ -51,7 +46,7 @@ FROM USER_TAB_PARTITIONS
 WHERE table_name IN ('EVENTO_SISTEMA', 'EVENTO_SISTEMA_HIST')
 GROUP BY table_name;
 
--- copia sem particoes, so para a comparacao (apagada no fim da secao)
+-- copia sem particoes (apagada no fim)
 BEGIN
     EXECUTE IMMEDIATE 'DROP TABLE EVENTO_SEM_PARTICOES PURGE';
 EXCEPTION
@@ -128,8 +123,7 @@ END;
 
 -- ---------------------------------------------------------------------------
 -- 2.1 B-tree: EVENTO_SISTEMA (data_evento)
--- Consulta comum: ultimas 100 operacoes do historico (pagina de relatorios, RR06).
--- Sem indice o Oracle le todos os eventos e ordena-os para ficar com 100.
+-- Ultimas 100 operacoes (pagina de relatorios, RR06).
 -- ---------------------------------------------------------------------------
 PROMPT >>> 2.1 ANTES do indice B-tree (data_evento)
 EXPLAIN PLAN SET STATEMENT_ID = 'I1_ANTES' FOR
@@ -149,10 +143,8 @@ EXEC SP_MEDIR_CONSULTA('Ultimos 100 eventos - com indice', 'SELECT id_evento, da
 
 -- ---------------------------------------------------------------------------
 -- 2.2 Composto: BILHETE (id_voo, estado)
--- Consulta comum: lugares ocupados de um voo (FN_TAXA_OCUPACAO, SP_EMITIR_BILHETE
--- e a pagina de voos, que a chama para cada voo). Com o indice so de id_voo o
--- Oracle tem de ir a tabela ver o estado de cada bilhete; com (id_voo, estado)
--- responde so com o indice.
+-- Lugares ocupados de um voo (FN_TAXA_OCUPACAO, SP_EMITIR_BILHETE e a pagina
+-- de voos). Com (id_voo, estado) a contagem faz-se so com o indice.
 -- ---------------------------------------------------------------------------
 PROMPT >>> 2.2 ANTES do indice composto (le a tabela BILHETE toda)
 EXPLAIN PLAN SET STATEMENT_ID = 'I2_ANTES' FOR
@@ -168,17 +160,14 @@ SELECT COUNT(*) FROM BILHETE WHERE id_voo = 100 AND estado <> 'CANCELADO';
 SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY(NULL, 'I2_DEPOIS', 'TYPICAL'));
 EXEC SP_MEDIR_CONSULTA('Ocupacao dos 3200 voos - com indice composto', 'SELECT SUM(FN_TAXA_OCUPACAO(id_voo)) AS total FROM VOO', 3);
 
--- O indice composto comeca por id_voo, por isso tambem serve a FK de BILHETE
--- para VOO: o indice simples idx_fk_bilhete_voo (script 03) fica repetido.
+-- O composto comeca por id_voo e tambem serve a FK, logo o idx_fk_bilhete_voo sai
 DROP INDEX idx_fk_bilhete_voo;
 
 -- ---------------------------------------------------------------------------
 -- 2.3 Bitmap: EVENTO_SISTEMA_HIST (tipo_evento), LOCAL (um por particao)
--- tipo_evento tem poucos valores diferentes (8) e o historico so recebe dados
--- de uma vez, no expurgo: e o caso ideal para um bitmap. Contagens por tipo
--- sao respondidas so com o indice, sem ler a tabela.
--- (Nao se pos um bitmap em EVENTO_SISTEMA: recebe um INSERT por operacao e um
--- bitmap bloqueia muitas linhas de cada vez em escritas concorrentes.)
+-- tipo_evento so tem 8 valores e o historico so recebe dados no expurgo.
+-- Em EVENTO_SISTEMA nao, porque ha muitos INSERT ao mesmo tempo e o bitmap
+-- bloqueia muitas linhas de cada vez.
 -- ---------------------------------------------------------------------------
 PROMPT >>> 2.3 ANTES do indice bitmap (le todas as particoes do historico)
 EXPLAIN PLAN SET STATEMENT_ID = 'I3_ANTES' FOR
@@ -196,11 +185,8 @@ EXEC SP_MEDIR_CONSULTA('Cancelamentos no historico - com bitmap', 'SELECT COUNT(
 
 -- ---------------------------------------------------------------------------
 -- 2.4 Function-based: EVENTO_SISTEMA (TRUNC(data_evento)) - NAO FICA
--- Consulta: eventos de um dia escrita com TRUNC(data_evento) = dia. A funcao
--- sobre a coluna impede o uso do indice B-tree e das particoes (le tudo).
--- O indice sobre TRUNC(data_evento) resolve, mas a mesma consulta escrita como
--- intervalo (>= dia e < dia + 1) ja usa as particoes e o indice idx_evento_data,
--- com o mesmo custo. Manter o indice so acrescentava trabalho a cada INSERT.
+-- Eventos de um dia escritos com TRUNC(data_evento). O indice resolve, mas
+-- escrever a consulta como intervalo de datas da o mesmo custo sem indice novo.
 -- ---------------------------------------------------------------------------
 PROMPT >>> 2.4 ANTES do indice function-based (TRUNC na coluna: le o indice inteiro)
 EXPLAIN PLAN SET STATEMENT_ID = 'I4_ANTES' FOR
@@ -231,13 +217,9 @@ DROP INDEX idx_evento_dia;
 -- 3. HINTS
 -- ===========================================================================
 -- ---------------------------------------------------------------------------
--- 3.1 FULL: historico de operacoes da pagina de relatorios (RR06), a mesma
--- consulta do frontend, com os filtros opcionais (:email IS NULL OR ...).
--- Sem hint o otimizador usa o indice idx_evento_pesquisa: para cada utilizador
--- le os eventos um a um pela ROWID (centenas de milhares de leituras soltas).
--- O custo estimado e baixo, mas na pratica e lento. Com FULL(e) o Oracle le as
--- particoes de EVENTO_SISTEMA de seguida (leituras de varios blocos de uma vez)
--- e ordena: o custo estimado e maior, mas a consulta e mais rapida.
+-- 3.1 FULL: historico da pagina de relatorios (a consulta do frontend, RR06).
+-- Sem hint o Oracle usa idx_evento_pesquisa e vai buscar os eventos um a um.
+-- O custo estimado e baixo mas e lento; com FULL(e) le as particoes seguidas.
 -- ---------------------------------------------------------------------------
 PROMPT >>> 3.1 Sem hint (indice idx_evento_pesquisa + TABLE ACCESS BY GLOBAL INDEX ROWID)
 EXPLAIN PLAN SET STATEMENT_ID = 'H1_SEM' FOR
@@ -259,7 +241,7 @@ WHERE (:email IS NULL OR u.email = LOWER(:email)) AND (:tipo IS NULL OR e.tipo_e
 ORDER BY e.data_evento DESC FETCH FIRST 100 ROWS ONLY;
 SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY(NULL, 'H1_COM', 'BASIC +COST'));
 
--- Tempo das duas versoes: sem filtros (quando se abre a pagina) e filtrada por email
+-- Tempos: sem filtros (ao abrir a pagina) e filtrada por email
 DECLARE
     v_sql    VARCHAR2(1000) := 'SELECT HINT e.id_evento, e.data_evento, u.email, e.tipo_evento, e.descricao
         FROM EVENTO_SISTEMA e JOIN UTILIZADOR u ON u.id_utilizador = e.id_utilizador
@@ -276,14 +258,14 @@ DECLARE
     v_desc   VARCHAR2(1000);
     v_inicio TIMESTAMP;
 
-    -- abre a consulta e le as 100 linhas, como o frontend (5 vezes, depois de aquecer a cache)
+    -- le as 100 linhas como o frontend (5 vezes, depois de aquecer a cache)
     PROCEDURE medir (p_descricao IN VARCHAR2, p_hint IN VARCHAR2, p_filtro_email IN VARCHAR2) IS
     BEGIN
         FOR i IN 0 .. 5 LOOP
             IF i = 1 THEN
                 v_inicio := SYSTIMESTAMP;
             END IF;
-            -- cada :nome aparece duas vezes na consulta, por isso cada valor e passado duas vezes
+            -- cada bind aparece duas vezes na consulta
             OPEN c FOR REPLACE(v_sql, 'HINT', p_hint)
                 USING p_filtro_email, p_filtro_email, v_nulo, v_nulo, v_nulo, v_nulo, v_nulo, v_nulo;
             LOOP
@@ -304,11 +286,8 @@ END;
 /
 
 -- ---------------------------------------------------------------------------
--- 3.2 RESULT_CACHE: relatorios que sao abertos muitas vezes (RR02).
--- O resultado fica guardado na memoria do servidor (result cache). Enquanto
--- BILHETE, VOO, ROTA e AEROPORTO nao mudarem, a consulta seguinte nao volta a
--- juntar e agrupar os 42 000 bilhetes: le o resultado guardado. Quando uma
--- destas tabelas muda, o Oracle invalida o resultado sozinho.
+-- 3.2 RESULT_CACHE: relatorios abertos muitas vezes (RR02). O resultado fica
+-- em memoria ate as tabelas mudarem.
 -- ---------------------------------------------------------------------------
 PROMPT >>> 3.2 Com o hint RESULT_CACHE (operacao RESULT CACHE no plano)
 EXPLAIN PLAN SET STATEMENT_ID = 'H2_COM' FOR
@@ -324,14 +303,9 @@ END;
 /
 
 -- ---------------------------------------------------------------------------
--- 3.3 PARALLEL e APPEND (os hints do expurgo, script 19) - NAO MELHORARAM AQUI
--- PARALLEL: a edicao Oracle Free nao tem execucao paralela ("Parallel
--- execution" = FALSE em V$OPTION). O hint e aceite mas ignorado: o plano nao
--- tem operacoes PX e o tempo e igual. Numa edicao Enterprise o mesmo codigo
--- divide a leitura por varios processos.
--- APPEND: com 655 000 linhas a insercao direta nao foi mais rapida (escreve
--- os blocos diretamente no disco e recolhe estatisticas da tabela vazia). A
--- vantagem e gerar quase nenhum undo, por isso mantem-se no expurgo.
+-- 3.3 PARALLEL e APPEND (hints do expurgo) - nao melhoraram aqui
+-- PARALLEL: o Oracle Free nao tem execucao paralela (V$OPTION), o hint e ignorado.
+-- APPEND: nao foi mais rapido, mas fica no expurgo porque quase nao gera undo.
 -- ---------------------------------------------------------------------------
 PROMPT >>> 3.3 Opcoes da edicao instalada
 SELECT parameter, value FROM V$OPTION WHERE parameter IN ('Parallel execution', 'Parallel load');

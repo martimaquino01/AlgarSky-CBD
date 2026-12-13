@@ -1,11 +1,8 @@
 -- 12 - Camada 2: pagamentos, cancelamentos e taxa de ocupacao
--- Regista um pagamento de uma reserva. Permissão: GERIR_RESERVAS.
--- Regras: a reserva existe e está PENDENTE; tem bilhetes válidos; valor não
--- superior ao montante em falta. Quando a reserva fica totalmente paga passa
--- de PENDENTE para CONFIRMADA. Um cliente só paga as reservas do seu próprio
--- passageiro.
--- "Método válido" (CHECK ck_pagamento_metodo) e "valor > 0" (CHECK
--- ck_pagamento_valor) já são constraints: a camada 1 valida-as.
+-- Regista um pagamento. Permissão: GERIR_RESERVAS.
+-- Regras: reserva PENDENTE com bilhetes válidos; o valor não passa o que falta
+-- pagar. Quando fica paga passa a CONFIRMADA. O método e o valor > 0 já são
+-- CHECK (a camada 1 valida-os).
 CREATE OR REPLACE PROCEDURE SP_REGISTAR_PAGAMENTO (
     p_id_utilizador IN  NUMBER,
     p_id_reserva    IN  NUMBER,
@@ -33,9 +30,8 @@ BEGIN
     END IF;
     SP_VALIDAR_ACESSO_PASSAGEIRO(c_origem, p_id_utilizador, v_email);
 
-    -- Bloqueia a linha da reserva ate ao fim da transacao (row lock TX). Dois
-    -- pagamentos feitos ao mesmo tempo para esta reserva esperam um pelo outro,
-    -- por isso o montante em falta calculado abaixo esta sempre certo.
+    -- FOR UPDATE: dois pagamentos da mesma reserva ao mesmo tempo esperam um
+    -- pelo outro, assim o montante em falta esta sempre certo
     SELECT estado INTO v_estado FROM RESERVA WHERE id_reserva = p_id_reserva FOR UPDATE;
 
     IF v_estado <> 'PENDENTE' THEN
@@ -82,12 +78,9 @@ END;
 /
 
 -- Cancela uma reserva. Permissão: GERIR_RESERVAS.
--- Regras: a reserva existe e não está cancelada; um cliente só cancela as
--- reservas do seu próprio passageiro; nenhum voo da reserva já partiu nem tem
--- a hora de partida prevista no passado (não se cancelam reservas de voos que
--- já aconteceram, mesmo que o estado do voo não tenha sido atualizado).
--- Os bilhetes válidos passam a CANCELADO (o lugar fica livre) e os pagamentos
--- concluídos passam a REEMBOLSADO. O evento guarda a data do cancelamento (RR04).
+-- Não deixa cancelar se algum voo da reserva já partiu ou já devia ter partido.
+-- Os bilhetes passam a CANCELADO (o lugar fica livre) e os pagamentos a
+-- REEMBOLSADO. O evento guarda a data do cancelamento (RR04).
 CREATE OR REPLACE PROCEDURE SP_CANCELAR_RESERVA (
     p_id_utilizador IN NUMBER,
     p_id_reserva    IN NUMBER

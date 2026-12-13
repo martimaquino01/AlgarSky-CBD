@@ -1,22 +1,12 @@
 -- 19 - Fase 3: expurgo de historico
--- EVENTO_SISTEMA e a tabela de movimentos que mais cresce (1 000 000 de
--- eventos em 3 anos). Os eventos com mais de p_meses meses passam para a
--- tabela de historico EVENTO_SISTEMA_HIST (script 03) e sao apagados de
--- EVENTO_SISTEMA, que fica pequena e rapida para o dia a dia.
+-- Passa os eventos antigos de EVENTO_SISTEMA para EVENTO_SISTEMA_HIST.
 SET SERVEROUTPUT ON SIZE UNLIMITED
 
--- SP_EXPURGAR_EVENTOS
---  * bulk insert: um so INSERT ... SELECT copia todas as linhas de uma vez, com o
---    hint APPEND (insercao direta: escreve blocos novos no fim da tabela, sem
---    procurar espaco livre e quase sem gerar undo);
---  * paralelismo: com p_paralelismo > 1 o INSERT e o DELETE sao divididos por
---    varios processos (hints ENABLE_PARALLEL_DML e PARALLEL(n));
---  * tudo numa transacao: se o DELETE falhar, o INSERT tambem e desfeito.
--- O grau de paralelismo vem de um parametro, por isso o comando e montado em
--- texto e executado com EXECUTE IMMEDIATE (como na camada 1).
--- Ao contrario dos procedimentos da camada 2, faz COMMIT: e um processo de
--- manutencao corrido sozinho (por exemplo, todas as noites), e depois de uma
--- insercao direta a tabela so pode ser lida depois do COMMIT.
+-- Copia os eventos com mais de p_meses meses para o historico com um so
+-- INSERT ... SELECT (bulk insert com APPEND) e depois apaga-os, na mesma
+-- transacao. Com p_paralelismo > 1 acrescenta os hints de paralelismo; como
+-- o hint depende do parametro, o SQL e montado em texto (EXECUTE IMMEDIATE).
+-- Faz COMMIT no fim porque e um processo de manutencao (ex.: corre de noite).
 CREATE OR REPLACE PROCEDURE SP_EXPURGAR_EVENTOS (
     p_meses       IN NUMBER,             -- eventos com mais de p_meses meses vao para o historico
     p_paralelismo IN NUMBER DEFAULT 1    -- 1 = sem paralelismo; 2, 4, ... = numero de processos
@@ -36,7 +26,7 @@ BEGIN
         SP_ERRO(c_origem, -20010, 'O grau de paralelismo tem de estar entre 1 e 16.');
     END IF;
 
-    -- limite no inicio de um mes: o expurgo leva particoes mensais inteiras
+    -- limite no inicio do mes, para levar meses (particoes) inteiros
     v_limite := ADD_MONTHS(TRUNC(SYSDATE, 'MM'), -p_meses);
 
     IF p_paralelismo = 1 THEN
@@ -64,7 +54,7 @@ BEGIN
         USING v_limite;
     v_apagados := SQL%ROWCOUNT;
 
-    -- seguranca: so se grava se tudo o que foi apagado ficou no historico
+    -- so grava se apagou o mesmo numero de linhas que copiou
     IF v_copiados <> v_apagados THEN
         ROLLBACK;
         SP_ERRO(c_origem, -20010, 'Expurgo cancelado: copiados ' || v_copiados
@@ -84,17 +74,12 @@ END;
 
 
 -- TESTE COM E SEM PARALELISMO
--- O mesmo expurgo e feito duas vezes: primeiro sem paralelismo e depois com
--- paralelismo 4. Entre os dois, os eventos voltam do historico para
--- EVENTO_SISTEMA (SP_REPOR_EVENTOS, so para o teste), para os dois expurgos
--- moverem exatamente as mesmas linhas. Os eventos dos ultimos 12 meses ficam.
--- Nota: na edicao Oracle Free (a das aulas) nao ha execucao paralela
--- ("Parallel execution" = FALSE em V$OPTION): o hint PARALLEL e ignorado, o
--- plano nao tem operacoes PX e os dois tempos ficam iguais. Numa edicao
--- Enterprise o mesmo procedimento divide o INSERT e o DELETE por p_paralelismo
--- processos. Ver tambem o script 20 (secao 3.3).
+-- O mesmo expurgo (eventos com mais de 12 meses) sem paralelismo e com 4.
+-- Entre os dois os eventos voltam para EVENTO_SISTEMA, para mover as mesmas linhas.
+-- Nota: o Oracle Free nao tem execucao paralela (V$OPTION), por isso o hint
+-- PARALLEL e ignorado e os tempos ficam iguais (ver o relatorio).
 
--- Devolve os eventos do historico a EVENTO_SISTEMA (so para repetir o teste)
+-- Volta a por os eventos em EVENTO_SISTEMA (so para o teste)
 CREATE OR REPLACE PROCEDURE SP_REPOR_EVENTOS IS
 BEGIN
     INSERT INTO EVENTO_SISTEMA (id_evento, id_utilizador, tipo_evento, data_evento, descricao)
@@ -130,10 +115,8 @@ FROM EVENTO_SISTEMA_HIST
 GROUP BY EXTRACT(YEAR FROM data_evento)
 ORDER BY ano;
 
--- Plano de execucao do INSERT com paralelismo. Numa edicao com execucao paralela
--- aparecem operacoes PX (PX COORDINATOR, PX SEND, PX BLOCK ITERATOR), que mostram
--- o trabalho dividido por processos; na edicao Free o plano e o mesmo do expurgo
--- sem paralelismo (LOAD AS SELECT = insercao direta do APPEND).
+-- Plano do INSERT com PARALLEL(4): com execucao paralela apareciam operacoes
+-- PX; no Oracle Free fica so o LOAD AS SELECT (insercao direta do APPEND).
 PROMPT >>> Plano do bulk insert com o hint PARALLEL(4) (na edicao Free nao aparecem operacoes PX)
 EXPLAIN PLAN SET STATEMENT_ID = 'EXPURGO_PARALELO' FOR
 INSERT /*+ ENABLE_PARALLEL_DML APPEND PARALLEL(4) */ INTO EVENTO_SISTEMA_HIST

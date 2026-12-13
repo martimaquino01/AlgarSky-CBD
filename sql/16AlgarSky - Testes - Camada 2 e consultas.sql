@@ -20,9 +20,8 @@ DECLARE
     v_id_reserva2 NUMBER;
     v_id_reserva3 NUMBER;
     v_estado      VARCHAR2(20);
-    -- O voo dos testes parte daqui a 10 minutos, para se poder testar a partida
-    -- e a chegada com horas reais que ja passaram. Usa o aviao CS-TNJ, que o
-    -- gerador de voos (script 14) nunca usa, por isso nao ha sobreposicoes.
+    -- O voo dos testes parte daqui a 10 minutos (para testar a partida e a
+    -- chegada com horas reais). Usa o CS-TNJ, que o script 14 nunca usa.
     v_partida     DATE := SYSDATE + 10 / 1440;
     v_partida2    DATE := TRUNC(SYSDATE) + 3 + 10 / 24;     -- daqui a 3 dias, as 10:00
 BEGIN

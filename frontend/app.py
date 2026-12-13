@@ -441,8 +441,7 @@ def relatorios():
             GROUP BY TO_CHAR(data_evento, 'YYYY-MM')
             ORDER BY mes DESC''')
         tipos = consultar('SELECT DISTINCT tipo_evento FROM EVENTO_SISTEMA ORDER BY tipo_evento')
-        # Fase 3: hint FULL(e) - ler as partições de seguida é mais rápido do que ir
-        # buscar os eventos um a um pelo índice (490 ms -> 143 ms, script 20, secção 3.1)
+        # Fase 3: com o hint FULL(e) é mais rápido do que ir pelo índice (script 20, 3.1)
         historico = consultar('''
             SELECT /*+ FULL(e) */ e.id_evento, e.data_evento, u.email, e.tipo_evento, e.descricao
             FROM EVENTO_SISTEMA e
