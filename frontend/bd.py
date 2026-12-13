@@ -7,7 +7,7 @@ from contextlib import contextmanager
 import oracledb
 
 UTILIZADOR = os.environ.get('ALGARSKY_USER', 'BSCBD')
-PASSWORD = os.environ.get('ALGARSKY_PASSWORD', '')
+PASSWORD = os.environ.get('ALGARSKY_PASSWORD', 'deloitte')   # palavra-passe do BSCBD no tutorial das aulas
 DSN = os.environ.get('ALGARSKY_DSN', 'localhost:1521/FREEPDB1')
 
 
