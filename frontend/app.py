@@ -609,6 +609,7 @@ def relatorios():
             GROUP BY TO_CHAR(data_evento, 'YYYY-MM')
             ORDER BY mes DESC''')
         tipos = consultar('SELECT DISTINCT tipo_evento FROM EVENTO_SISTEMA ORDER BY tipo_evento')
+        emails = consultar('SELECT email FROM UTILIZADOR ORDER BY email')
         # Fase 3: com o hint FULL(e) é mais rápido do que ir pelo índice (script 20, 3.1)
         historico = consultar('''
             SELECT /*+ FULL(e) */ e.id_evento, e.data_evento, u.email, e.tipo_evento, e.descricao
@@ -633,9 +634,10 @@ def relatorios():
             FETCH FIRST 20 ROWS ONLY''')
     except ErroBD as e:
         flash(str(e), 'erro')
-        ocupacao = rotas = receitas = cancelamentos = tipos = historico = alertas = auditoria = []
+        ocupacao = rotas = receitas = cancelamentos = tipos = historico = alertas = auditoria = emails = []
     return render_template('relatorios.html', f=f, ocupacao=ocupacao, rotas=rotas, receitas=receitas,
                            cancelamentos=cancelamentos, tipos=[t['tipo_evento'] for t in tipos],
+                           emails=[u['email'] for u in emails],
                            historico=historico, alertas=alertas, auditoria=auditoria)
 
 

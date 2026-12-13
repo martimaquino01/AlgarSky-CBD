@@ -61,7 +61,7 @@
             <td>{{ p.email }}</td>
             <td class="mono">{{ p.documento }}</td>
             <td>{{ p.data_nascimento | dt('%d/%m/%Y') }}</td>
-            <td class="num"><a href="{{ url_for('reservas', id_passageiro=p.id_passageiro) }}">Reservas</a></td>
+            <td class="num"><a href="{{ url_for('reservar', id_passageiro=p.id_passageiro) }}">Reservar voo</a> · <a href="{{ url_for('reservas', id_passageiro=p.id_passageiro) }}">Reservas</a></td>
           </tr>
           {% endfor %}
         </tbody>

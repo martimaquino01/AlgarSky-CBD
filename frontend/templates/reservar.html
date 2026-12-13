@@ -13,6 +13,7 @@
         {% for a in aeroportos %}<option value="{{ a.codigo }}" {{ 'selected' if p.origem == a.codigo }}>{{ a.cidade }} ({{ a.codigo }})</option>{% endfor %}
       </select>
     </label>
+    <button class="trocar" type="button" id="trocar" title="Trocar origem e destino">⇄</button>
     <label>Para
       <select name="destino" id="destino">
         <option value="">Escolha o destino</option>
@@ -20,8 +21,12 @@
       </select>
     </label>
     <label>A partir de<input name="data" type="text" data-calendario placeholder="dd/mm/aaaa" autocomplete="off" value="{{ p.data }}"></label>
+    {% if p.id_passageiro %}<input type="hidden" name="id_passageiro" value="{{ p.id_passageiro }}">{% endif %}
     <button class="botao botao-claro" type="submit">Procurar voos</button>
   </form>
+  {% if p.id_passageiro and pode('GERIR_OUTROS_PASSAGEIROS') %}
+  {% for pa in passageiros if pa.id_passageiro | string == p.id_passageiro %}<p class="pesquisa-para">A reservar para <strong>{{ pa.nome }}</strong></p>{% endfor %}
+  {% endif %}
 </section>
 
 <ol class="passos">
@@ -50,7 +55,7 @@
       <div class="voo-preco">
         <span class="meta">desde</span>
         <strong>{{ v.preco | eur }}</strong>
-        <a class="botao" href="{{ url_for('reservar', origem=p.origem, destino=p.destino, data=p.data, voo=v.id_voo) }}">Escolher</a>
+        <a class="botao" href="{{ url_for('reservar', origem=p.origem, destino=p.destino, data=p.data, voo=v.id_voo, id_passageiro=p.id_passageiro) }}">Escolher</a>
       </div>
     </article>
     {% endfor %}
@@ -68,7 +73,7 @@
     <form class="cartao" id="form-lugar" method="post" novalidate>
       <div class="cartao-topo-simples">
         <h2>Escolha o lugar</h2>
-        <a href="{{ url_for('reservar', origem=voo.origem, destino=voo.destino, data=p.data) }}">← Outro voo</a>
+        <a href="{{ url_for('reservar', origem=voo.origem, destino=voo.destino, data=p.data, id_passageiro=p.id_passageiro) }}">← Outro voo</a>
       </div>
       {% include '_mapa.html' %}
       <input type="hidden" name="id_voo" value="{{ voo.id_voo }}">
@@ -135,6 +140,10 @@
     });
   }
   origem.addEventListener('change', filtrarDestinos);
+  // ⇄ troca a origem com o destino (por exemplo, para procurar o voo de volta)
+  document.getElementById('trocar').addEventListener('click', function () {
+    var o = origem.value; origem.value = destino.value; filtrarDestinos(); destino.value = o;
+  });
   filtrarDestinos();
 </script>
 {% endblock %}

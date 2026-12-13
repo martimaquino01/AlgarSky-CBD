@@ -32,7 +32,7 @@
       <label>Palavra-passe<input name="password" type="password" autocomplete="new-password"></label>
       <label>Perfil
         <select name="perfil">
-          {% for p in perfis %}<option value="{{ p }}">{{ p | rotulo }}</option>{% endfor %}
+          {% for p in perfis %}<option value="{{ p }}" {{ 'selected' if p == 'OPERADOR' }}>{{ p | rotulo }}</option>{% endfor %}
         </select>
       </label>
     </div>

@@ -143,7 +143,11 @@ input:focus, select:focus { outline: 2px solid var(--destaque); outline-offset: 
 /* reservar voo: painel de pesquisa e cartões de voo (como nos sites das companhias) */
 .pesquisa { display: flex; flex-direction: column; gap: 16px; padding: 28px; border-radius: 16px; background: linear-gradient(135deg, #0f766e, #134e4a); color: #fff; }
 .pesquisa h1 { font-size: 26px; }
-.pesquisa-campos { display: grid; grid-template-columns: 1fr 1fr 180px auto; gap: 12px; align-items: end; }
+.pesquisa-campos { display: grid; grid-template-columns: 1fr 44px 1fr 180px auto; gap: 12px; align-items: end; }
+.trocar { height: 44px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, .15); color: #fff; font-size: 18px; cursor: pointer; }
+.trocar:hover { background: rgba(255, 255, 255, .3); }
+.pesquisa-para { color: #ccfbf1; }
+.pesquisa-para strong { color: #fff; font-weight: 500; }
 .pesquisa label { color: #ccfbf1; }
 .pesquisa input, .pesquisa select { height: 44px; border-color: transparent; }
 .botao-claro { height: 44px; background: #fff; color: #134e4a; }

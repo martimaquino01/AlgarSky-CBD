@@ -36,10 +36,10 @@
   </form>
 
   <form class="cartao" method="post" action="{{ url_for('alterar_estado_voo') }}" novalidate>
-    <h2>Alterar estado</h2>
+    <h2 id="alterar-estado">Alterar estado</h2>
     <div class="campos">
       <label>Voo
-        <select name="id_voo">
+        <select name="id_voo" id="estado-voo">
           {% for v in ativos %}
           <option value="{{ v.id_voo }}">{{ v.id_voo }} · {{ v.origem }} → {{ v.destino }} · {{ v.partida | dt }} · {{ v.estado | rotulo }}</option>
           {% endfor %}
@@ -108,7 +108,7 @@
   <div class="rolar">
     <table>
       <thead>
-        <tr><th>Voo</th><th>Rota</th><th>Avião</th><th>Partida prevista</th><th>Chegada prevista</th><th>Estado</th><th>Ocupação</th></tr>
+        <tr><th>Voo</th><th>Rota</th><th>Avião</th><th>Partida prevista</th><th>Chegada prevista</th><th>Estado</th><th>Ocupação</th><th></th></tr>
       </thead>
       <tbody>
         {% for v in voos %}
@@ -120,6 +120,7 @@
           <td>{{ v.chegada | dt }}</td>
           <td>{{ m.estado(v.estado) }}</td>
           <td>{{ m.ocupacao(v.ocupacao) }}</td>
+          <td class="num">{% if v.estado in ('AGENDADO', 'ATRASADO', 'EM_CURSO') %}<button class="botao botao-secundario botao-pequeno" type="button" data-mudar-estado="{{ v.id_voo }}" data-texto="{{ v.id_voo }} · {{ v.origem }} → {{ v.destino }} · {{ v.partida | dt }} · {{ v.estado | rotulo }}">Mudar estado</button>{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -158,6 +159,16 @@
       partida.value = texto(amanha);
     }
     rota.addEventListener('change', calcularChegada);
+    // "Mudar estado" numa linha da tabela: escolhe esse voo no formulário de cima
+    document.querySelectorAll('[data-mudar-estado]').forEach(function (botao) {
+      botao.addEventListener('click', function () {
+        var lista = document.getElementById('estado-voo'), id = botao.dataset.mudarEstado;
+        if (!lista.querySelector('option[value="' + id + '"]')) lista.add(new Option(botao.dataset.texto, id));
+        lista.value = id;
+        document.getElementById('alterar-estado').scrollIntoView({ behavior: 'smooth' });
+        lista.focus();
+      });
+    });
     partida.addEventListener('input', calcularChegada);
     partida.addEventListener('change', calcularChegada);
     calcularChegada();

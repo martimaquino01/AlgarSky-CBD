@@ -84,7 +84,12 @@
 <section class="cartao cartao-tabela">
   <form class="cartao-topo filtros" method="get" novalidate>
     <input type="hidden" name="limiar" value="{{ '%.0f' | format(f.limiar) }}">
-    <label class="largo">Utilizador (email)<input name="email" type="text" value="{{ f.email or '' }}"></label>
+    <label class="largo">Utilizador
+      <select name="email">
+        <option value="">Todos</option>
+        {% for e in emails %}<option value="{{ e }}" {{ 'selected' if f.email == e }}>{{ e }}</option>{% endfor %}
+      </select>
+    </label>
     <label>Operação
       <select name="tipo">
         <option value="">Todas</option>
