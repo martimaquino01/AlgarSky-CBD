@@ -20,6 +20,10 @@ DELETE FROM UTILIZADOR;
 DELETE FROM PERFIL;
 DELETE FROM PERMISSAO;
 DELETE FROM LOG_ERRO;
+-- Fase 3: historico do expurgo e auditoria (no fim, para apagar tambem os
+-- registos de auditoria criados pelos DELETE acima)
+DELETE FROM EVENTO_SISTEMA_HIST;
+DELETE FROM AUDITORIA;
 COMMIT;
 
 -- PARTE 1 - EXTERNAL TABLES

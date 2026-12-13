@@ -185,7 +185,7 @@ BEGIN
 END;
 /
 
--- SP_GERAR_EVENTOS: p_quantidade eventos de sistema no último ano, com tipo de
+-- SP_GERAR_EVENTOS: p_quantidade eventos de sistema nos últimos p_dias dias, com tipo de
 -- operação e data aleatórios, distribuídos por igual pelos utilizadores.
 -- Um único INSERT ... SELECT em vez de um ciclo com p_quantidade INSERTs
 -- (bulk insert: o Oracle faz tudo num só comando):
@@ -193,7 +193,10 @@ END;
 --  * o CROSS JOIN com UTILIZADOR repete essas n linhas para cada utilizador.
 -- Nota: o hint /*+ APPEND */ não ajudava aqui, porque o Oracle ignora-o em
 -- tabelas com FOREIGN KEY (EVENTO_SISTEMA tem fk_evento_utilizador).
-CREATE OR REPLACE PROCEDURE SP_GERAR_EVENTOS (p_quantidade IN NUMBER) IS
+CREATE OR REPLACE PROCEDURE SP_GERAR_EVENTOS (
+    p_quantidade IN NUMBER,
+    p_dias       IN NUMBER DEFAULT 365   -- Fase 3: periodo (em dias) das datas geradas
+) IS
     v_utilizadores NUMBER;
 BEGIN
     SELECT COUNT(*) INTO v_utilizadores FROM UTILIZADOR;
@@ -210,7 +213,7 @@ BEGIN
                WHEN 7 THEN 'AGENDAR_VOO'
                ELSE 'ALTERAR_ESTADO_VOO'
            END,
-           SYSDATE - DBMS_RANDOM.VALUE(0, 365),
+           SYSDATE - DBMS_RANDOM.VALUE(0, p_dias),
            'Evento gerado automaticamente'
     FROM UTILIZADOR u
     CROSS JOIN (SELECT level AS n FROM DUAL CONNECT BY level <= CEIL(p_quantidade / v_utilizadores))
@@ -221,13 +224,15 @@ END;
 /
 
 -- Executar os geradores
---   320 voos: 8 por dia, desde há 20 dias até daqui a 20 dias
---   5 000 tentativas de reserva
---   100 000 eventos
+-- Fase 3: mais volume, para analisar as queries (EXPLAIN PLAN), os indices e o
+-- expurgo de historico (na fase 2 eram 320 voos, 5 000 reservas e 100 000 eventos):
+--   3 200 voos: 8 por dia, desde ha 380 dias ate daqui a 20 dias
+--   50 000 tentativas de reserva
+--   1 000 000 de eventos nos ultimos 3 anos (os mais antigos vao para o historico)
 BEGIN
-    SP_GERAR_VOOS(TRUNC(SYSDATE) - 20, 40, 8);
-    SP_GERAR_RESERVAS(5000);
-    SP_GERAR_EVENTOS(100000);
+    SP_GERAR_VOOS(TRUNC(SYSDATE) - 380, 400, 8);
+    SP_GERAR_RESERVAS(50000);
+    SP_GERAR_EVENTOS(1000000, 3 * 365);
 END;
 /
 

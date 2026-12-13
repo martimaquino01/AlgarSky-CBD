@@ -1,9 +1,11 @@
 DECLARE
     TYPE t_ts_list IS TABLE OF VARCHAR2(50);
+    -- Fase 3: DATA antes de IDX. Ao apagar DATA as tabelas levam consigo os seus
+    -- indices; apagar IDX primeiro dava ORA-02429 (indice de uma PK ainda em uso)
     v_ts t_ts_list := t_ts_list(
         'TS_ALGARSKY_HIST',
-        'TS_ALGARSKY_IDX',
-        'TS_ALGARSKY_DATA'
+        'TS_ALGARSKY_DATA',
+        'TS_ALGARSKY_IDX'
     );
 BEGIN
     FOR i IN 1..v_ts.COUNT LOOP

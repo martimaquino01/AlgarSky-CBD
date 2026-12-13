@@ -57,6 +57,10 @@ BEGIN
     IF NOT FN_TEM_PERMISSAO(p_id_utilizador, p_permissao) THEN
         SP_ERRO(p_origem, -20011, 'O utilizador ' || p_id_utilizador || ' nao tem a permissao ' || p_permissao || '.');
     END IF;
+
+    -- Fase 3: guarda na sessao quem esta a usar a aplicacao. Os triggers de
+    -- auditoria leem-no com SYS_CONTEXT('USERENV', 'CLIENT_IDENTIFIER').
+    DBMS_SESSION.SET_IDENTIFIER(TO_CHAR(p_id_utilizador));
 END;
 /
 

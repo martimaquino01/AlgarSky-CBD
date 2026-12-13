@@ -34,12 +34,12 @@ sempre verificada outra vez por `SP_VALIDAR_PERMISSAO` e `SP_VALIDAR_ACESSO_PASS
 | Passageiros | `SP_REGISTAR_PASSAGEIRO` |
 | Reservas | `SP_CRIAR_RESERVA`, `SP_EMITIR_BILHETE`, `SP_REGISTAR_PAGAMENTO`, `SP_CANCELAR_RESERVA` |
 | Utilizadores (ADMIN) | `SP_REGISTAR_UTILIZADOR` com `p_id_criador` |
-| Relatórios | só consultas (RR01 a RR06) |
+| Relatórios | só consultas (RR01 a RR06) e, na Fase 3, as views `V_OCUPACAO_VOOS` e `V_ALERTA_QUEBRA_PROCURA` e a tabela `AUDITORIA` |
 
 ## Como executar
 
-1. Executar os scripts 01 a 14 na base de dados (o 15 e o 16 terminam com ROLLBACK e não
-   deixam dados).
+1. Executar os scripts da pasta `sql/` na base de dados: 01 a 14 e 17 a 20 (o 15, o 16 e o 21
+   terminam com ROLLBACK e não deixam dados).
 2. Instalar as dependências:
    ```
    py -m pip install -r requirements.txt

@@ -4,7 +4,7 @@
 {% block conteudo %}
 <header class="cabecalho">
   <h1>Relatórios</h1>
-  <p class="secundario">Ocupação, procura, receitas, cancelamentos e histórico de operações (RR01 a RR06)</p>
+  <p class="secundario">Ocupação, procura, receitas, cancelamentos, histórico de operações (RR01 a RR06), alertas e auditoria</p>
 </header>
 
 <div class="grelha grelha-2-1">
@@ -112,4 +112,47 @@
     {% if not historico %}<p class="vazio">Nenhuma operação com estes filtros</p>{% endif %}
   </div>
 </section>
+
+<div class="grelha grelha-2">
+  <section class="cartao cartao-tabela">
+    <div class="cartao-topo"><h2>Alerta: quebra brusca na procura (30 dias)</h2></div>
+    <div class="rolar">
+      <table>
+        <thead><tr><th>Rota</th><th class="num">30 dias antes</th><th class="num">Últimos 30 dias</th><th class="num">Variação</th></tr></thead>
+        <tbody>
+          {% for a in alertas %}
+          <tr>
+            <td class="mono">{{ a.rota }}</td>
+            <td class="num">{{ a.antes }}</td>
+            <td class="num">{{ a.agora }}</td>
+            <td class="num">{{ '%.1f' | format(a.variacao_pct or 0) }}%</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if not alertas %}<p class="vazio">Nenhuma rota com quebra na procura</p>{% endif %}
+    </div>
+  </section>
+
+  <section class="cartao cartao-tabela">
+    <div class="cartao-topo"><h2>Auditoria (últimas 20 operações)</h2></div>
+    <div class="rolar">
+      <table>
+        <thead><tr><th>Data</th><th>Tabela</th><th>Operação</th><th>Utilizador</th><th>Linha antiga → nova</th></tr></thead>
+        <tbody>
+          {% for a in auditoria %}
+          <tr>
+            <td>{{ a.data_operacao | dt }}</td>
+            <td class="mono">{{ a.tabela }} {{ a.id_registo }}</td>
+            <td>{{ a.operacao }}</td>
+            <td>{{ a.utilizador_app or '—' }}</td>
+            <td class="secundario quebrar">{{ a.linha_antiga or '—' }}<br>→ {{ a.linha_nova or '—' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if not auditoria %}<p class="vazio">Sem operações auditadas</p>{% endif %}
+    </div>
+  </section>
+</div>
 {% endblock %}

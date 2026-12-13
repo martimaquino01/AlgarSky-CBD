@@ -400,7 +400,7 @@ def utilizadores():
     return render_template('utilizadores.html', utilizadores=lista, perfis=PERFIS)
 
 
-# ------------------------------------------------------------ relatórios (RR01 a RR06)
+# ------------------------------------------------------------ relatórios (RR01 a RR06, alertas e auditoria)
 @app.route('/relatorios')
 @login_obrigatorio
 def relatorios():
@@ -410,16 +410,12 @@ def relatorios():
          'de': request.args.get('de') or None,
          'ate': request.args.get('ate') or None}
     try:
+        # Fase 3: a view V_OCUPACAO_VOOS calcula a ocupação de todos os voos numa só consulta
         ocupacao = consultar('''
-            SELECT * FROM (
-                SELECT v.id_voo, o.codigo || '-' || d.codigo AS rota, v.data_partida_prevista AS partida,
-                       v.estado, FN_TAXA_OCUPACAO(v.id_voo) AS ocupacao
-                FROM VOO v
-                JOIN ROTA r      ON r.id_rota = v.id_rota
-                JOIN AEROPORTO o ON o.id_aeroporto = r.id_aeroporto_origem
-                JOIN AEROPORTO d ON d.id_aeroporto = r.id_aeroporto_destino)
-            WHERE ocupacao >= :limiar
-            ORDER BY ocupacao DESC, partida
+            SELECT id_voo, rota, partida, estado, ocupacao_pct AS ocupacao
+            FROM V_OCUPACAO_VOOS
+            WHERE ocupacao_pct >= :limiar
+            ORDER BY ocupacao_pct DESC, partida
             FETCH FIRST 30 ROWS ONLY''', limiar=f['limiar'])
         rotas = consultar('''
             SELECT o.codigo || '-' || d.codigo AS rota, COUNT(*) AS bilhetes
@@ -445,8 +441,10 @@ def relatorios():
             GROUP BY TO_CHAR(data_evento, 'YYYY-MM')
             ORDER BY mes DESC''')
         tipos = consultar('SELECT DISTINCT tipo_evento FROM EVENTO_SISTEMA ORDER BY tipo_evento')
+        # Fase 3: hint FULL(e) - ler as partições de seguida é mais rápido do que ir
+        # buscar os eventos um a um pelo índice (490 ms -> 143 ms, script 20, secção 3.1)
         historico = consultar('''
-            SELECT e.id_evento, e.data_evento, u.email, e.tipo_evento, e.descricao
+            SELECT /*+ FULL(e) */ e.id_evento, e.data_evento, u.email, e.tipo_evento, e.descricao
             FROM EVENTO_SISTEMA e
             JOIN UTILIZADOR u ON u.id_utilizador = e.id_utilizador
             WHERE (:email IS NULL OR u.email = LOWER(:email))
@@ -455,12 +453,23 @@ def relatorios():
               AND (:ate IS NULL OR e.data_evento < TO_DATE(:ate, 'YYYY-MM-DD') + 1)
             ORDER BY e.data_evento DESC
             FETCH FIRST 100 ROWS ONLY''', email=f['email'], tipo=f['tipo'], de=f['de'], ate=f['ate'])
+        # Fase 3: regra de risco (quebra brusca na procura) e últimas operações auditadas
+        alertas = consultar('''
+            SELECT rota, bilhetes_30_dias_anteriores AS antes, bilhetes_ultimos_30_dias AS agora, variacao_pct
+            FROM V_ALERTA_QUEBRA_PROCURA
+            WHERE alerta <> 'OK'
+            ORDER BY variacao_pct''')
+        auditoria = consultar('''
+            SELECT data_operacao, tabela, operacao, id_registo, utilizador_app, linha_antiga, linha_nova
+            FROM AUDITORIA
+            ORDER BY id_auditoria DESC
+            FETCH FIRST 20 ROWS ONLY''')
     except ErroBD as e:
         flash(str(e), 'erro')
-        ocupacao = rotas = receitas = cancelamentos = tipos = historico = []
+        ocupacao = rotas = receitas = cancelamentos = tipos = historico = alertas = auditoria = []
     return render_template('relatorios.html', f=f, ocupacao=ocupacao, rotas=rotas, receitas=receitas,
                            cancelamentos=cancelamentos, tipos=[t['tipo_evento'] for t in tipos],
-                           historico=historico)
+                           historico=historico, alertas=alertas, auditoria=auditoria)
 
 
 if __name__ == '__main__':
