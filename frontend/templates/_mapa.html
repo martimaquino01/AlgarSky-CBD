@@ -1,0 +1,31 @@
+{# Mapa de lugares do avião: 3 lugares, corredor, 3 lugares.
+   Os ocupados aparecem a cinzento. É só para ajudar a escolher:
+   quem decide se o lugar pode ser vendido é SP_EMITIR_BILHETE. #}
+<div class="legenda-lugares">
+  <span><i class="lugar-amostra"></i>Livre</span>
+  <span><i class="lugar-amostra ocupado"></i>Ocupado</span>
+  <span><i class="lugar-amostra escolhido"></i>Escolhido</span>
+</div>
+<div class="mapa">
+  <div class="mapa-fila mapa-cabecalho"><span></span>{% for letra in 'ABC' %}<span>{{ letra }}</span>{% endfor %}<span></span>{% for letra in 'DEF' %}<span>{{ letra }}</span>{% endfor %}</div>
+  {% for fila in mapa %}
+  <div class="mapa-fila">
+    <span class="mapa-numero">{{ loop.index }}</span>
+    {% for lugar, ocupado in fila %}
+    {% if loop.index0 == 3 %}<span class="corredor"></span>{% endif %}
+    <label class="lugar{{ ' ocupado' if ocupado }}" title="{{ lugar }}{{ ' (ocupado)' if ocupado }}">
+      <input type="radio" name="lugar" value="{{ lugar }}" {{ 'disabled' if ocupado }}>
+      <span>{{ lugar[-1] }}</span>
+    </label>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</div>
+<script>
+  // mostra o lugar escolhido ao lado do mapa (o valor enviado é o do radio)
+  document.querySelectorAll('.lugar input').forEach(function (radio) {
+    radio.addEventListener('change', function () {
+      document.querySelectorAll('.lugar-escolhido').forEach(function (campo) { campo.value = radio.value; });
+    });
+  });
+</script>

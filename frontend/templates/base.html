@@ -14,12 +14,14 @@
   {% set pagina = request.endpoint %}
   <div class="app">
     <aside class="lateral">
-      <a class="marca" href="{{ url_for('voos') }}"><span class="marca-sinal"></span>AlgarSky</a>
+      <a class="marca" href="{{ url_for('reservar') }}"><span class="marca-sinal"></span>AlgarSky</a>
       <nav>
-        <a href="{{ url_for('voos') }}" class="{{ 'ativo' if pagina == 'voos' }}">Voos</a>
-        <a href="{{ url_for('reservas') }}" class="{{ 'ativo' if pagina in ('reservas', 'reserva') }}">Reservas</a>
-        <a href="{{ url_for('passageiros') }}" class="{{ 'ativo' if pagina == 'passageiros' }}">Passageiros</a>
+        {% set balcao = pode('GERIR_OUTROS_PASSAGEIROS') %}
+        <a href="{{ url_for('reservar') }}" class="{{ 'ativo' if pagina == 'reservar' }}">Reservar voo</a>
+        <a href="{{ url_for('reservas') }}" class="{{ 'ativo' if pagina in ('reservas', 'reserva') }}">{{ 'Reservas' if balcao else 'As minhas reservas' }}</a>
+        <a href="{{ url_for('passageiros') }}" class="{{ 'ativo' if pagina == 'passageiros' }}">{{ 'Passageiros' if balcao else 'Os meus dados' }}</a>
         {% if pode('GERIR_VOOS') %}
+        <a href="{{ url_for('voos') }}" class="{{ 'ativo' if pagina == 'voos' }}">Voos</a>
         <a href="{{ url_for('relatorios') }}" class="{{ 'ativo' if pagina == 'relatorios' }}">Relatórios</a>
         {% endif %}
         {% if pode('GERIR_UTILIZADORES') %}

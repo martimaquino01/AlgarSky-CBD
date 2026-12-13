@@ -76,6 +76,21 @@ def login_obrigatorio(funcao):
     return interna
 
 
+def so_com(permissao):
+    """Páginas só de consulta para funcionários (voos, relatórios, utilizadores).
+    Nas operações quem decide é a BD; aqui são SELECTs, por isso o frontend
+    não os mostra a quem não tem a permissão."""
+    def decorador(funcao):
+        @wraps(funcao)
+        def interna(*args, **kwargs):
+            if not pode(permissao):
+                flash('Esta página é só para funcionários.', 'erro')
+                return redirect(url_for('reservar'))
+            return funcao(*args, **kwargs)
+        return interna
+    return decorador
+
+
 app.jinja_env.globals['pode'] = pode
 
 
@@ -130,7 +145,7 @@ def login():
             session['email'] = dados[0]['email']
             session['perfis'] = [p['nome'] for p in perfis]
             session['permissoes'] = [p['codigo'] for p in permissoes]
-            return redirect(url_for('voos'))
+            return redirect(url_for('reservar'))
         except ErroBD as e:
             flash(str(e), 'erro')
     return render_template('login.html')
@@ -161,7 +176,7 @@ def sair():
 @app.route('/')
 @login_obrigatorio
 def inicio():
-    return redirect(url_for('voos'))
+    return redirect(url_for('reservar'))
 
 
 # ------------------------------------------------------------ voos e rotas
@@ -184,6 +199,7 @@ SQL_VOOS = '''
 
 @app.route('/voos')
 @login_obrigatorio
+@so_com('GERIR_VOOS')
 def voos():
     filtro = {'origem': request.args.get('origem') or None,
               'destino': request.args.get('destino') or None,
@@ -191,8 +207,18 @@ def voos():
     try:
         lista = consultar(SQL_VOOS, **filtro)
         aeroportos = consultar('SELECT codigo, nome, cidade FROM AEROPORTO ORDER BY codigo')
-        rotas, avioes = [], []
+        rotas, avioes, ativos = [], [], []
         if pode('GERIR_VOOS'):
+            # voos que ainda podem mudar de estado (para escolher numa lista em vez de escrever o número)
+            ativos = consultar('''
+                SELECT v.id_voo, o.codigo AS origem, d.codigo AS destino, v.data_partida_prevista AS partida, v.estado
+                FROM VOO v
+                JOIN ROTA r      ON r.id_rota = v.id_rota
+                JOIN AEROPORTO o ON o.id_aeroporto = r.id_aeroporto_origem
+                JOIN AEROPORTO d ON d.id_aeroporto = r.id_aeroporto_destino
+                WHERE v.estado IN ('AGENDADO', 'ATRASADO', 'EM_CURSO')
+                  AND v.data_partida_prevista BETWEEN SYSDATE - 2 AND SYSDATE + 30
+                ORDER BY v.data_partida_prevista''')
             rotas = consultar('''
                 SELECT r.id_rota, o.codigo AS origem, d.codigo AS destino, r.distancia_km
                 FROM ROTA r
@@ -205,8 +231,8 @@ def voos():
                 ORDER BY a.matricula''')
     except ErroBD as e:
         flash(str(e), 'erro')
-        lista, aeroportos, rotas, avioes = [], [], [], []
-    return render_template('voos.html', voos=lista, aeroportos=aeroportos, rotas=rotas, avioes=avioes,
+        lista, aeroportos, rotas, avioes, ativos = [], [], [], [], []
+    return render_template('voos.html', voos=lista, aeroportos=aeroportos, rotas=rotas, avioes=avioes, ativos=ativos,
                            filtro=filtro, estados=ESTADOS_VOO)
 
 
@@ -267,22 +293,103 @@ def passageiros():
 
 
 # ------------------------------------------------------------ reservas
-@app.route('/reservas', methods=['GET', 'POST'])
+# ------------------------------------------------------------ reservar voo (como num site de companhia aérea)
+# 1) De / Para / Data  2) escolher o voo  3) escolher o lugar  4) pagar (página da reserva).
+# As consultas só servem para mostrar opções; criar a reserva e emitir o bilhete
+# continua a ser feito por SP_CRIAR_RESERVA e SP_EMITIR_BILHETE, que validam tudo.
+@app.route('/reservar', methods=['GET', 'POST'])
 @login_obrigatorio
-def reservas():
+def reservar():
     if request.method == 'POST':
-        id_reserva = executar('Reserva {} criada. Emita agora os bilhetes.', lambda cur: chamar(
-            cur, 'SP_CRIAR_RESERVA', utilizador(), numero('id_passageiro'), devolve_id=True))
+        def acao(cur):
+            id_reserva = chamar(cur, 'SP_CRIAR_RESERVA', utilizador(), numero('id_passageiro'), devolve_id=True)
+            chamar(cur, 'SP_EMITIR_BILHETE', utilizador(), id_reserva, numero('id_voo'), campo('lugar'),
+                   numero('preco'), devolve_id=True)
+            return id_reserva
+        # reserva e bilhete na mesma transação: se o bilhete falhar, a reserva também é desfeita
+        id_reserva = executar('Reserva {} criada com o bilhete. Falta só o pagamento.', acao)
         if id_reserva:
             return redirect(url_for('reserva', id_reserva=id_reserva))
-        return redirect(url_for('reservas'))
+        return redirect(url_for('reservar', origem=campo('origem'), destino=campo('destino'), data=campo('data'),
+                                id_passageiro=campo('id_passageiro'), voo=campo('id_voo')))
 
+    p = {'origem': request.args.get('origem') or None, 'destino': request.args.get('destino') or None,
+         'data': request.args.get('data') or datetime.now().strftime('%Y-%m-%d'),
+         'id_passageiro': request.args.get('id_passageiro') or None,
+         'voo': request.args.get('voo', type=int)}
+    voos_encontrados, voo, mapa = [], None, []
+    try:
+        aeroportos = consultar('SELECT codigo, cidade FROM AEROPORTO ORDER BY cidade')
+        # pares origem-destino que têm rota, para a lista "Para" só mostrar destinos possíveis
+        rotas = consultar('''
+            SELECT o.codigo AS origem, d.codigo AS destino
+            FROM ROTA r
+            JOIN AEROPORTO o ON o.id_aeroporto = r.id_aeroporto_origem
+            JOIN AEROPORTO d ON d.id_aeroporto = r.id_aeroporto_destino''')
+        passageiros = consultar('''
+            SELECT id_passageiro, nome, email FROM PASSAGEIRO
+            WHERE (:todos = 1 OR email = :email)
+            ORDER BY nome''', todos=ver_todos(), email=session['email'])
+        if p['origem'] and p['destino']:
+            voos_encontrados = consultar('''
+                SELECT v.id_voo, v.data_partida_prevista AS partida, v.data_chegada_prevista AS chegada,
+                       ROUND((v.data_chegada_prevista - v.data_partida_prevista) * 24 * 60) AS minutos,
+                       a.matricula, t.designacao,
+                       t.capacidade_maxima - (SELECT COUNT(*) FROM BILHETE b
+                                               WHERE b.id_voo = v.id_voo AND b.estado <> 'CANCELADO') AS livres,
+                       ROUND(30 + r.distancia_km * 0.10) AS preco
+                FROM VOO v
+                JOIN ROTA r       ON r.id_rota = v.id_rota
+                JOIN AEROPORTO o  ON o.id_aeroporto = r.id_aeroporto_origem
+                JOIN AEROPORTO d  ON d.id_aeroporto = r.id_aeroporto_destino
+                JOIN AVIAO a      ON a.id_aviao = v.id_aviao
+                JOIN TIPO_AVIAO t ON t.id_tipo_aviao = a.id_tipo_aviao
+                WHERE o.codigo = :origem AND d.codigo = :destino
+                  AND v.estado IN ('AGENDADO', 'ATRASADO')
+                  AND v.data_partida_prevista >= GREATEST(SYSDATE, TO_DATE(:data, 'YYYY-MM-DD'))
+                ORDER BY v.data_partida_prevista
+                FETCH FIRST 8 ROWS ONLY''', origem=p['origem'], destino=p['destino'], data=p['data'])
+        if p['voo']:
+            linha = consultar('''
+                SELECT v.id_voo, o.codigo AS origem, o.cidade AS cidade_origem, d.codigo AS destino,
+                       d.cidade AS cidade_destino, v.data_partida_prevista AS partida,
+                       v.data_chegada_prevista AS chegada, t.capacidade_maxima AS capacidade, t.designacao,
+                       ROUND(30 + r.distancia_km * 0.10) AS preco_sugerido
+                FROM VOO v
+                JOIN ROTA r       ON r.id_rota = v.id_rota
+                JOIN AEROPORTO o  ON o.id_aeroporto = r.id_aeroporto_origem
+                JOIN AEROPORTO d  ON d.id_aeroporto = r.id_aeroporto_destino
+                JOIN AVIAO a      ON a.id_aviao = v.id_aviao
+                JOIN TIPO_AVIAO t ON t.id_tipo_aviao = a.id_tipo_aviao
+                WHERE v.id_voo = :id_voo''', id_voo=p['voo'])
+            if linha:
+                voo = linha[0]
+                ocupados = {b['lugar'] for b in consultar(
+                    "SELECT lugar FROM BILHETE WHERE id_voo = :id_voo AND estado <> 'CANCELADO'", id_voo=p['voo'])}
+                mapa = mapa_lugares(voo['capacidade'], ocupados)
+    except ErroBD as e:
+        flash(str(e), 'erro')
+        aeroportos, rotas, passageiros = [], [], []
+    return render_template('reservar.html', p=p, aeroportos=aeroportos, rotas=rotas, passageiros=passageiros,
+                           voos=voos_encontrados, voo=voo, mapa=mapa)
+
+
+# As reservas novas são feitas em "Reservar voo" (escolher o voo e o lugar de uma vez).
+@app.route('/reservas')
+@login_obrigatorio
+def reservas():
     filtro = request.args.get('id_passageiro') or None
     try:
         lista = consultar('''
             SELECT r.id_reserva, r.data_reserva, r.estado, p.id_passageiro, p.nome,
-                   (SELECT COUNT(*) FROM BILHETE b
-                     WHERE b.id_reserva = r.id_reserva AND b.estado <> 'CANCELADO') AS bilhetes,
+                   (SELECT LISTAGG(o.codigo || ' → ' || d.codigo || ' ' || TO_CHAR(v.data_partida_prevista, 'DD/MM HH24:MI'), ', ')
+                           WITHIN GROUP (ORDER BY v.data_partida_prevista)
+                      FROM BILHETE b
+                      JOIN VOO v       ON v.id_voo = b.id_voo
+                      JOIN ROTA ro     ON ro.id_rota = v.id_rota
+                      JOIN AEROPORTO o ON o.id_aeroporto = ro.id_aeroporto_origem
+                      JOIN AEROPORTO d ON d.id_aeroporto = ro.id_aeroporto_destino
+                     WHERE b.id_reserva = r.id_reserva AND b.estado <> 'CANCELADO') AS voos,
                    (SELECT NVL(SUM(b.preco), 0) FROM BILHETE b
                      WHERE b.id_reserva = r.id_reserva AND b.estado <> 'CANCELADO') AS total
             FROM RESERVA r
@@ -291,12 +398,12 @@ def reservas():
               AND (:id_passageiro IS NULL OR p.id_passageiro = :id_passageiro)
             ORDER BY r.id_reserva DESC
             FETCH FIRST 50 ROWS ONLY''', todos=ver_todos(), email=session['email'], id_passageiro=filtro)
-        meus = consultar('SELECT id_passageiro, nome FROM PASSAGEIRO WHERE email = :email',
-                         email=session['email'])
+        # lista de passageiros para filtrar pelo nome (só quem atua sobre qualquer passageiro)
+        todos = consultar('SELECT id_passageiro, nome, email FROM PASSAGEIRO ORDER BY nome') if ver_todos() else []
     except ErroBD as e:
         flash(str(e), 'erro')
-        lista, meus = [], []
-    return render_template('reservas.html', reservas=lista, meus_passageiros=meus, filtro=filtro or '')
+        lista, todos = [], []
+    return render_template('reservas.html', reservas=lista, passageiros=todos, filtro=filtro or '')
 
 
 @app.route('/reservas/<int:id_reserva>')
@@ -332,29 +439,55 @@ def reserva(id_reserva):
             FROM PAGAMENTO WHERE id_reserva = :id_reserva ORDER BY id_pagamento''', id_reserva=id_reserva)
         # voos que ainda aceitam bilhetes (só para preencher a lista; a BD volta a verificar)
         voos_abertos = consultar('''
-            SELECT v.id_voo, o.codigo AS origem, d.codigo AS destino, v.data_partida_prevista AS partida,
-                   FN_TAXA_OCUPACAO(v.id_voo) AS ocupacao
-            FROM VOO v
-            JOIN ROTA r      ON r.id_rota = v.id_rota
-            JOIN AEROPORTO o ON o.id_aeroporto = r.id_aeroporto_origem
-            JOIN AEROPORTO d ON d.id_aeroporto = r.id_aeroporto_destino
-            WHERE v.estado IN ('AGENDADO', 'ATRASADO') AND v.data_partida_prevista > SYSDATE
-            ORDER BY v.data_partida_prevista
-            FETCH FIRST 60 ROWS ONLY''')
+            SELECT o.id_voo, o.rota, o.partida, o.ocupacao_pct AS ocupacao,
+                   o.capacidade - o.lugares_ocupados AS livres
+            FROM V_OCUPACAO_VOOS o
+            WHERE o.estado IN ('AGENDADO', 'ATRASADO') AND o.partida > SYSDATE
+            ORDER BY o.partida
+            FETCH FIRST 40 ROWS ONLY''')
+        # voo escolhido: mapa de lugares (ocupados e livres) e preço sugerido
+        voo, mapa = None, []
+        id_voo = request.args.get('voo', type=int)
+        if id_voo:
+            linha = consultar('''
+                SELECT v.id_voo, o.codigo AS origem, d.codigo AS destino, v.data_partida_prevista AS partida,
+                       t.capacidade_maxima AS capacidade, t.designacao, r.distancia_km,
+                       ROUND(30 + r.distancia_km * 0.10) AS preco_sugerido
+                FROM VOO v
+                JOIN ROTA r       ON r.id_rota = v.id_rota
+                JOIN AEROPORTO o  ON o.id_aeroporto = r.id_aeroporto_origem
+                JOIN AEROPORTO d  ON d.id_aeroporto = r.id_aeroporto_destino
+                JOIN AVIAO a      ON a.id_aviao = v.id_aviao
+                JOIN TIPO_AVIAO t ON t.id_tipo_aviao = a.id_tipo_aviao
+                WHERE v.id_voo = :id_voo''', id_voo=id_voo)
+            if linha:
+                voo = linha[0]
+                ocupados = {b['lugar'] for b in consultar(
+                    "SELECT lugar FROM BILHETE WHERE id_voo = :id_voo AND estado <> 'CANCELADO'", id_voo=id_voo)}
+                mapa = mapa_lugares(voo['capacidade'], ocupados)
     except ErroBD as e:
         flash(str(e), 'erro')
         return redirect(url_for('reservas'))
     return render_template('reserva.html', r=dados[0], bilhetes=bilhetes, pagamentos=pagamentos,
-                           voos=voos_abertos, metodos=METODOS)
+                           voos=voos_abertos, voo=voo, mapa=mapa, metodos=METODOS)
+
+
+def mapa_lugares(capacidade, ocupados):
+    """Filas do avião (1 até capacidade/6) com os lugares A a F e se estão ocupados.
+    É só para mostrar; quem decide se o lugar pode ser vendido é SP_EMITIR_BILHETE."""
+    filas = -(-int(capacidade) // 6)     # arredonda para cima
+    return [[(f'{fila}{letra}', f'{fila}{letra}' in ocupados) for letra in 'ABCDEF']
+            for fila in range(1, filas + 1)]
 
 
 @app.post('/reservas/<int:id_reserva>/bilhete')
 @login_obrigatorio
 def emitir_bilhete(id_reserva):
-    executar('Bilhete {} emitido', lambda cur: chamar(
+    emitido = executar('Bilhete {} emitido', lambda cur: chamar(
         cur, 'SP_EMITIR_BILHETE', utilizador(), id_reserva, numero('id_voo'), campo('lugar'),
         numero('preco'), devolve_id=True))
-    return redirect(url_for('reserva', id_reserva=id_reserva))
+    # se a BD recusar, fica no mesmo voo para escolher outro lugar
+    return redirect(url_for('reserva', id_reserva=id_reserva, voo=None if emitido else campo('id_voo')))
 
 
 @app.post('/reservas/<int:id_reserva>/pagamento')
@@ -377,6 +510,7 @@ def cancelar_reserva(id_reserva):
 # ------------------------------------------------------------ utilizadores (ADMIN)
 @app.route('/utilizadores', methods=['GET', 'POST'])
 @login_obrigatorio
+@so_com('GERIR_UTILIZADORES')
 def utilizadores():
     if request.method == 'POST':
         # quem cria a conta vai em p_id_criador: a BD só aceita ADMIN/OPERADOR
@@ -403,6 +537,7 @@ def utilizadores():
 # ------------------------------------------------------------ relatórios (RR01 a RR06, alertas e auditoria)
 @app.route('/relatorios')
 @login_obrigatorio
+@so_com('GERIR_VOOS')
 def relatorios():
     f = {'limiar': float(request.args.get('limiar') or 90),
          'email': request.args.get('email') or None,

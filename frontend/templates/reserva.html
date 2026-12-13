@@ -3,14 +3,22 @@
 {% block titulo %}Reserva {{ r.id_reserva }}{% endblock %}
 {% block conteudo %}
 {% set em_falta = r.total - r.pago %}
+{% set pendente = r.estado == 'PENDENTE' %}
 <header class="cabecalho">
-  <a href="{{ url_for('reservas') }}">Reservas</a>
+  <a href="{{ url_for('reservas') }}">← Reservas</a>
   <div class="cabecalho-linha">
     <h1>Reserva {{ r.id_reserva }}</h1>
     {{ m.estado(r.estado) }}
   </div>
   <p class="secundario">{{ r.nome }} · {{ r.email }} · criada em {{ r.data_reserva | dt }}</p>
 </header>
+
+{# Passos da reserva: só para orientar. As regras são verificadas pela base de dados. #}
+<ol class="passos">
+  <li class="{{ 'feito' if r.total > 0 else 'atual' if pendente }}"><span>1</span>Bilhetes</li>
+  <li class="{{ 'feito' if r.estado == 'CONFIRMADA' else 'atual' if pendente and r.total > 0 }}"><span>2</span>Pagamento</li>
+  <li class="{{ 'feito' if r.estado == 'CONFIRMADA' }}"><span>3</span>Confirmada</li>
+</ol>
 
 <section class="cartao">
   <div class="numeros">
@@ -20,8 +28,59 @@
   </div>
 </section>
 
+{% set bloco_emitir %}
+    {% if pendente %}
+    {# Passo 1: escolher o voo e o lugar #}
+    <details class="cartao detalhes" {{ 'open' if voo or not bilhetes }}>
+      <summary><h2>{{ 'Adicionar outro bilhete' if bilhetes else 'Emitir bilhete' }}</h2></summary>
+      {% if not voo %}
+      <p class="secundario">Escolha o voo:</p>
+      <div class="rolar lista-voos">
+        <table>
+          <thead><tr><th>Voo</th><th>Rota</th><th>Partida</th><th class="num">Lugares livres</th><th>Ocupação</th><th></th></tr></thead>
+          <tbody>
+            {% for v in voos %}
+            <tr>
+              <td class="mono">{{ v.id_voo }}</td>
+              <td class="mono">{{ v.rota | replace('->', '→') }}</td>
+              <td>{{ v.partida | dt }}</td>
+              <td class="num">{{ v.livres }}</td>
+              <td>{{ m.ocupacao(v.ocupacao) }}</td>
+              <td class="num"><a class="botao botao-secundario botao-pequeno" href="{{ url_for('reserva', id_reserva=r.id_reserva, voo=v.id_voo) }}">Escolher</a></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% if not voos %}<p class="vazio">Não há voos abertos a reservas</p>{% endif %}
+      </div>
+      {% else %}
+      <div class="cartao-topo-simples">
+        <strong>Voo {{ voo.id_voo }} · {{ voo.origem }} → {{ voo.destino }}</strong>
+        <a href="{{ url_for('reserva', id_reserva=r.id_reserva) }}">Mudar de voo</a>
+      </div>
+      <p class="secundario">{{ voo.partida | dt }} · {{ voo.designacao }} · {{ voo.capacidade }} lugares · {{ voo.distancia_km }} km</p>
+      <form method="post" action="{{ url_for('emitir_bilhete', id_reserva=r.id_reserva) }}" novalidate>
+        <input type="hidden" name="id_voo" value="{{ voo.id_voo }}">
+        {% include '_mapa.html' %}
+        <div class="campos-linha campos-bilhete">
+          <label>Lugar escolhido<input class="lugar-escolhido" type="text" value="" readonly placeholder="clique num lugar"></label>
+          {% if pode('GERIR_OUTROS_PASSAGEIROS') %}
+          <label>Preço (€)<input name="preco" type="number" inputmode="decimal" value="{{ voo.preco_sugerido }}"></label>
+          {% else %}
+          <label>Preço<span class="valor-fixo">{{ voo.preco_sugerido | eur }}</span></label>
+          <input type="hidden" name="preco" value="{{ voo.preco_sugerido }}">
+          {% endif %}
+        </div>
+        {% if pode('GERIR_OUTROS_PASSAGEIROS') %}<p class="meta">Preço sugerido pela distância da rota; pode ser ajustado ao balcão</p>{% endif %}
+        <div class="acoes"><button class="botao" type="submit">Emitir bilhete</button></div>
+      </form>
+      {% endif %}
+    </details>
+    {% endif %}
+{% endset %}
 <div class="grelha grelha-2-1">
   <div class="grelha">
+    {% if not bilhetes %}{{ bloco_emitir }}{% endif %}
     <section class="cartao cartao-tabela">
       <div class="cartao-topo"><h2>Bilhetes</h2></div>
       <div class="rolar">
@@ -65,50 +124,52 @@
         {% if not pagamentos %}<p class="vazio">Sem pagamentos</p>{% endif %}
       </div>
     </section>
+    {% if bilhetes %}{{ bloco_emitir }}{% endif %}
+
   </div>
 
   {# As regras (reserva pendente, voo aberto, lugar livre, valor em falta, ...)
      são todas verificadas pelos procedimentos da base de dados. #}
   <div class="grelha">
-    <form class="cartao" method="post" action="{{ url_for('emitir_bilhete', id_reserva=r.id_reserva) }}" novalidate>
-      <h2>Emitir bilhete</h2>
-      <div class="campos">
-        <label>Voo
-          <select name="id_voo">
-            {% for v in voos %}
-            <option value="{{ v.id_voo }}">{{ v.id_voo }} · {{ v.origem }} → {{ v.destino }} · {{ v.partida | dt }} · {{ '%.0f' | format(v.ocupacao or 0) }}%</option>
-            {% endfor %}
-          </select>
-        </label>
-        <div class="campos-linha">
-          <label>Lugar<input name="lugar" type="text" placeholder="12C"></label>
-          <label>Preço (€)<input name="preco" type="number" inputmode="decimal"></label>
-        </div>
-      </div>
-      <div class="acoes"><button class="botao" type="submit">Emitir bilhete</button></div>
-    </form>
-
+    {% if pendente and r.total > 0 %}
     <form class="cartao" method="post" action="{{ url_for('registar_pagamento', id_reserva=r.id_reserva) }}" novalidate>
       <h2>Registar pagamento</h2>
       <div class="campos">
-        <div class="campos-linha">
-          <label>Valor (€)<input name="valor" type="number" inputmode="decimal" value="{{ '%.2f' | format(em_falta) if em_falta > 0 }}"></label>
-          <label>Método
-            <select name="metodo">
-              {% for metodo in metodos %}<option value="{{ metodo }}">{{ metodo | rotulo }}</option>{% endfor %}
-            </select>
-          </label>
-        </div>
+        {% if pode('GERIR_OUTROS_PASSAGEIROS') %}
+        <label>Valor (€)<input name="valor" type="number" inputmode="decimal" value="{{ '%.2f' | format(em_falta) if em_falta > 0 }}"></label>
+        {% else %}
+        <label>A pagar<span class="valor-fixo">{{ em_falta | eur }}</span></label>
+        <input type="hidden" name="valor" value="{{ '%.2f' | format(em_falta) }}">
+        {% endif %}
+        <label>Método
+          <select name="metodo">
+            {% for metodo in metodos %}<option value="{{ metodo }}">{{ metodo | rotulo }}</option>{% endfor %}
+          </select>
+        </label>
       </div>
-      <p class="meta">Quando fica paga, a reserva passa a confirmada</p>
-      <div class="acoes"><button class="botao" type="submit">Registar pagamento</button></div>
+      <p class="meta">Quando fica paga, a reserva passa a confirmada.{% if pode('GERIR_OUTROS_PASSAGEIROS') %} Ao balcão pode registar um pagamento parcial.{% endif %}</p>
+      <div class="acoes"><button class="botao" type="submit">{{ 'Registar pagamento' if pode('GERIR_OUTROS_PASSAGEIROS') else 'Pagar' }}</button></div>
     </form>
+    {% elif pendente %}
+    <section class="cartao">
+      <h2>Pagamento</h2>
+      <p class="secundario">Emita primeiro um bilhete; depois pode pagar a reserva aqui.</p>
+    </section>
+    {% elif r.estado == 'CONFIRMADA' %}
+    <section class="cartao">
+      <h2>Reserva confirmada</h2>
+      <p class="secundario">Os bilhetes estão pagos. Para mudar alguma coisa, cancele a reserva.</p>
+    </section>
+    {% endif %}
 
+    {% if r.estado != 'CANCELADA' %}
     <form class="cartao" method="post" action="{{ url_for('cancelar_reserva', id_reserva=r.id_reserva) }}" novalidate>
       <h2>Cancelar reserva</h2>
       <p class="secundario">Os bilhetes são cancelados, os lugares ficam livres e os pagamentos são reembolsados.</p>
       <div class="acoes"><button class="botao botao-perigo" type="submit">Cancelar reserva</button></div>
     </form>
+    {% endif %}
   </div>
 </div>
+
 {% endblock %}

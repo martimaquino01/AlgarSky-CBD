@@ -65,21 +65,22 @@
     <h2>Agendar voo</h2>
     <div class="campos">
       <label>Rota
-        <select name="id_rota">
+        <select name="id_rota" id="agendar-rota">
           {% for r in rotas %}
-          <option value="{{ r.id_rota }}">{{ r.origem }} → {{ r.destino }} · {{ r.distancia_km }} km</option>
+          <option value="{{ r.id_rota }}" data-km="{{ r.distancia_km }}">{{ r.origem }} → {{ r.destino }} · {{ r.distancia_km }} km</option>
           {% endfor %}
         </select>
       </label>
       <label>Avião
         <select name="matricula">
           {% for a in avioes %}
-          <option value="{{ a.matricula }}">{{ a.matricula }} · {{ a.designacao }} · {{ a.estado | rotulo }}</option>
+          <option value="{{ a.matricula }}" {{ 'selected' if a.matricula == 'CS-TNJ' }}>{{ a.matricula }} · {{ a.designacao }} · {{ a.estado | rotulo }}</option>
           {% endfor %}
         </select>
       </label>
-      <label>Partida<input name="partida" type="datetime-local"></label>
-      <label>Chegada<input name="chegada" type="datetime-local"></label>
+      <label>Partida<input name="partida" id="agendar-partida" type="datetime-local"></label>
+      <label>Chegada<input name="chegada" id="agendar-chegada" type="datetime-local"></label>
+      <p class="meta">A chegada é calculada pela distância (750 km/h + 30 min) e pode ser alterada</p>
     </div>
     <div class="acoes"><button class="botao" type="submit">Agendar voo</button></div>
   </form>
@@ -87,7 +88,13 @@
   <form class="cartao" method="post" action="{{ url_for('alterar_estado_voo') }}" novalidate>
     <h2>Alterar estado</h2>
     <div class="campos">
-      <label>Voo<input name="id_voo" type="number" inputmode="numeric"></label>
+      <label>Voo
+        <select name="id_voo">
+          {% for v in ativos %}
+          <option value="{{ v.id_voo }}">{{ v.id_voo }} · {{ v.origem }} → {{ v.destino }} · {{ v.partida | dt }} · {{ v.estado | rotulo }}</option>
+          {% endfor %}
+        </select>
+      </label>
       <label>Novo estado
         <select name="estado">
           {% for e in estados %}<option value="{{ e }}">{{ e | rotulo }}</option>{% endfor %}
@@ -120,4 +127,31 @@
   </form>
 </div>
 {% endif %}
+
+<script>
+  // Agendar voo: propõe a partida (amanhã às 10:00) e calcula a chegada pela distância da rota.
+  // E só uma sugestão: a base de dados (SP_AGENDAR_VOO) valida as datas e o avião.
+  (function () {
+    var rota = document.getElementById('agendar-rota');
+    if (!rota) return;
+    var partida = document.getElementById('agendar-partida'), chegada = document.getElementById('agendar-chegada');
+    function texto(d) {
+      var z = function (n) { return String(n).padStart(2, '0'); };
+      return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + 'T' + z(d.getHours()) + ':' + z(d.getMinutes());
+    }
+    function calcularChegada() {
+      if (!partida.value) return;
+      var km = parseFloat(rota.selectedOptions[0].dataset.km);
+      var minutos = Math.round((km / 750 + 0.5) * 60);
+      chegada.value = texto(new Date(new Date(partida.value).getTime() + minutos * 60000));
+    }
+    if (!partida.value) {
+      var amanha = new Date(); amanha.setDate(amanha.getDate() + 1); amanha.setHours(10, 0, 0, 0);
+      partida.value = texto(amanha);
+    }
+    rota.addEventListener('change', calcularChegada);
+    partida.addEventListener('change', calcularChegada);
+    calcularChegada();
+  })();
+</script>
 {% endblock %}

@@ -30,6 +30,7 @@ sempre verificada outra vez por `SP_VALIDAR_PERMISSAO` e `SP_VALIDAR_ACESSO_PASS
 |---|---|
 | Entrar | `SP_AUTENTICAR_UTILIZADOR` |
 | Criar conta (cliente) | `SP_REGISTAR_UTILIZADOR` + `SP_REGISTAR_PASSAGEIRO`, na mesma transação |
+| Reservar voo | De / Para / Data, voos encontrados e mapa de lugares; confirmar chama `SP_CRIAR_RESERVA` + `SP_EMITIR_BILHETE` na mesma transação |
 | Voos | `SP_AGENDAR_VOO`, `SP_ALTERAR_ESTADO_VOO`, `SP_CRIAR_ROTA`, `FN_TAXA_OCUPACAO` |
 | Passageiros | `SP_REGISTAR_PASSAGEIRO` |
 | Reservas | `SP_CRIAR_RESERVA`, `SP_EMITIR_BILHETE`, `SP_REGISTAR_PAGAMENTO`, `SP_CANCELAR_RESERVA` |

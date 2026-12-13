@@ -1,0 +1,140 @@
+{% extends 'base.html' %}
+{% block titulo %}Reservar voo{% endblock %}
+{% block conteudo %}
+{% set passo = 2 if voo else 1 %}
+
+{# 1. Pesquisa: De / Para / Data #}
+<section class="pesquisa">
+  <h1>Para onde quer voar?</h1>
+  <form class="pesquisa-campos" method="get" novalidate>
+    <label>De
+      <select name="origem" id="origem">
+        <option value="">Escolha a origem</option>
+        {% for a in aeroportos %}<option value="{{ a.codigo }}" {{ 'selected' if p.origem == a.codigo }}>{{ a.cidade }} ({{ a.codigo }})</option>{% endfor %}
+      </select>
+    </label>
+    <label>Para
+      <select name="destino" id="destino">
+        <option value="">Escolha o destino</option>
+        {% for a in aeroportos %}<option value="{{ a.codigo }}" {{ 'selected' if p.destino == a.codigo }}>{{ a.cidade }} ({{ a.codigo }})</option>{% endfor %}
+      </select>
+    </label>
+    <label>A partir de<input name="data" type="date" value="{{ p.data }}"></label>
+    <button class="botao botao-claro" type="submit">Procurar voos</button>
+  </form>
+</section>
+
+<ol class="passos">
+  <li class="{{ 'feito' if voo else 'atual' }}"><span>1</span>Voo</li>
+  <li class="{{ 'atual' if voo }}"><span>2</span>Lugar e passageiro</li>
+  <li><span>3</span>Pagamento</li>
+</ol>
+
+{% if not voo %}
+  {# 2. Voos encontrados #}
+  {% if p.origem and p.destino %}
+  <section class="grelha">
+    <h2>{{ p.origem }} → {{ p.destino }} · voos a partir de {{ p.data[8:10] }}/{{ p.data[5:7] }}/{{ p.data[:4] }}</h2>
+    {% for v in voos %}
+    {% set m = (v.minutos or 0) | int %}
+    <article class="voo-cartao">
+      <div class="voo-horas">
+        <div><strong>{{ v.partida | dt('%H:%M') }}</strong><span class="meta">{{ p.origem }} · {{ v.partida | dt('%d/%m') }}</span></div>
+        <div class="voo-duracao"><span class="meta">{{ '%dh %02dm' | format(m // 60, m % 60) }}</span><i></i><span class="meta">direto</span></div>
+        <div><strong>{{ v.chegada | dt('%H:%M') }}</strong><span class="meta">{{ p.destino }} · {{ v.chegada | dt('%d/%m') }}</span></div>
+      </div>
+      <div class="voo-info">
+        <span>Voo <span class="mono">{{ v.id_voo }}</span> · {{ v.designacao }}</span>
+        <span class="meta">{{ v.livres }} lugares livres</span>
+      </div>
+      <div class="voo-preco">
+        <span class="meta">desde</span>
+        <strong>{{ v.preco | eur }}</strong>
+        <a class="botao" href="{{ url_for('reservar', origem=p.origem, destino=p.destino, data=p.data, voo=v.id_voo) }}">Escolher</a>
+      </div>
+    </article>
+    {% endfor %}
+    {% if not voos %}
+    <p class="cartao secundario">Não há voos de {{ p.origem }} para {{ p.destino }} a partir desta data. Experimente outra data ou outro destino.</p>
+    {% endif %}
+  </section>
+  {% else %}
+  <p class="secundario">Escolha a origem e o destino para ver os voos disponíveis.</p>
+  {% endif %}
+
+{% else %}
+  {# 3. Lugar e passageiro. Confirmar cria a reserva e emite o bilhete (SP_CRIAR_RESERVA + SP_EMITIR_BILHETE). #}
+  <div class="grelha grelha-2-1">
+    <form class="cartao" id="form-lugar" method="post" novalidate>
+      <div class="cartao-topo-simples">
+        <h2>Escolha o lugar</h2>
+        <a href="{{ url_for('reservar', origem=voo.origem, destino=voo.destino, data=p.data) }}">← Outro voo</a>
+      </div>
+      {% include '_mapa.html' %}
+      <input type="hidden" name="id_voo" value="{{ voo.id_voo }}">
+      <input type="hidden" name="origem" value="{{ voo.origem }}">
+      <input type="hidden" name="destino" value="{{ voo.destino }}">
+      <input type="hidden" name="data" value="{{ p.data }}">
+    </form>
+
+    <div class="grelha">
+      <section class="cartao resumo">
+        <h2>O seu voo</h2>
+        <div class="voo-horas">
+          <div><strong>{{ voo.partida | dt('%H:%M') }}</strong><span class="meta">{{ voo.cidade_origem }}</span></div>
+          <div class="voo-duracao"><i></i></div>
+          <div><strong>{{ voo.chegada | dt('%H:%M') }}</strong><span class="meta">{{ voo.cidade_destino }}</span></div>
+        </div>
+        <p class="secundario">{{ voo.partida | dt('%d/%m/%Y') }} · voo <span class="mono">{{ voo.id_voo }}</span> · {{ voo.designacao }}</p>
+      </section>
+
+      <section class="cartao">
+        <h2>Passageiro e preço</h2>
+        <div class="campos">
+          {% if pode('GERIR_OUTROS_PASSAGEIROS') %}
+          <label>Passageiro
+            <select form="form-lugar" name="id_passageiro">
+              <option value="">Escolha o passageiro</option>
+              {% for pa in passageiros %}<option value="{{ pa.id_passageiro }}" {{ 'selected' if p.id_passageiro == pa.id_passageiro | string }}>{{ pa.nome }} · {{ pa.email }}</option>{% endfor %}
+            </select>
+          </label>
+          {% else %}
+          {# o cliente só tem o seu próprio passageiro #}
+          {% for pa in passageiros[:1] %}
+          <label>Passageiro<span class="valor-fixo">{{ pa.nome }}</span></label>
+          <input form="form-lugar" type="hidden" name="id_passageiro" value="{{ pa.id_passageiro }}">
+          {% endfor %}
+          {% endif %}
+          <div class="campos-linha">
+            <label>Lugar<input class="lugar-escolhido" type="text" readonly placeholder="no mapa"></label>
+            {% if pode('GERIR_OUTROS_PASSAGEIROS') %}
+            <label>Preço (€)<input form="form-lugar" name="preco" type="number" inputmode="decimal" value="{{ voo.preco_sugerido }}"></label>
+            {% else %}
+            <label>Preço<span class="valor-fixo">{{ voo.preco_sugerido | eur }}</span></label>
+            <input form="form-lugar" type="hidden" name="preco" value="{{ voo.preco_sugerido }}">
+            {% endif %}
+          </div>
+        </div>
+        <p class="meta">Ao confirmar, a reserva é criada com este bilhete. Segue-se o pagamento.{% if pode('GERIR_OUTROS_PASSAGEIROS') %} O preço sugerido vem da distância e pode ser ajustado ao balcão.{% endif %}</p>
+        <div class="acoes"><button class="botao" type="submit" form="form-lugar">Confirmar e continuar</button></div>
+      </section>
+    </div>
+  </div>
+{% endif %}
+
+<script>
+  // a lista "Para" só mostra os destinos com rota a partir da origem escolhida
+  var rotas = {{ rotas | tojson }};
+  var origem = document.getElementById('origem'), destino = document.getElementById('destino');
+  function filtrarDestinos() {
+    Array.from(destino.options).forEach(function (op) {
+      if (!op.value) return;
+      var temRota = !origem.value || rotas.some(function (r) { return r.origem === origem.value && r.destino === op.value; });
+      op.hidden = !temRota;
+      if (!temRota && op.selected) destino.value = '';
+    });
+  }
+  origem.addEventListener('change', filtrarDestinos);
+  filtrarDestinos();
+</script>
+{% endblock %}
