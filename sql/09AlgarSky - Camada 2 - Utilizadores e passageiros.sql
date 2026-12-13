@@ -1,4 +1,12 @@
 -- 09 - Camada 2: auxiliares, utilizadores e passageiros
+
+-- Package simples para guardar o utilizador da aplicacao durante a sessao
+-- (usado pelos triggers de auditoria para saber quem fez a operacao)
+CREATE OR REPLACE PACKAGE PKG_SESSAO AS
+    v_id_utilizador NUMBER;
+END PKG_SESSAO;
+/
+
 -- Formato simples de email: texto@texto.texto, sem espaços e com um só '@'.
 CREATE OR REPLACE FUNCTION FN_EMAIL_VALIDO (p_email IN VARCHAR2) RETURN BOOLEAN IS
 BEGIN
@@ -58,8 +66,8 @@ BEGIN
         SP_ERRO(p_origem, -20011, 'O utilizador ' || p_id_utilizador || ' nao tem a permissao ' || p_permissao || '.');
     END IF;
 
-    -- Fase 3: guarda na sessao o utilizador da aplicacao (usado na auditoria)
-    DBMS_SESSION.SET_IDENTIFIER(TO_CHAR(p_id_utilizador));
+    -- Guarda o id do utilizador da aplicacao no package de sessao para a auditoria saber quem foi
+    PKG_SESSAO.v_id_utilizador := p_id_utilizador;
 END;
 /
 

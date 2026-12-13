@@ -1,4 +1,4 @@
--- Fase 3: a materialized view tem de ser apagada com DROP MATERIALIZED VIEW
+-- Remove primeiro a materialized view, as views e o package de sessao
 BEGIN
     EXECUTE IMMEDIATE 'DROP MATERIALIZED VIEW MV_RECEITAS_MENSAIS';
 EXCEPTION
@@ -10,16 +10,50 @@ END;
 /
 
 DECLARE
+    TYPE t_view_list IS TABLE OF VARCHAR2(50);
+    v_views t_view_list := t_view_list(
+        'V_OCUPACAO_VOOS',
+        'V_RANKING_ROTAS',
+        'V_RANKING_DESTINOS',
+        'V_CANCELAMENTOS_MENSAIS',
+        'V_ALERTA_QUEBRA_PROCURA'
+    );
+BEGIN
+    FOR i IN 1..v_views.COUNT LOOP
+        BEGIN
+            EXECUTE IMMEDIATE 'DROP VIEW ' || v_views(i);
+        EXCEPTION
+            WHEN OTHERS THEN
+                IF SQLCODE != -942 THEN
+                    RAISE;
+                END IF;
+        END;
+    END LOOP;
+END;
+/
+
+BEGIN
+    EXECUTE IMMEDIATE 'DROP PACKAGE PKG_SESSAO';
+EXCEPTION
+    WHEN OTHERS THEN
+        IF SQLCODE != -4043 THEN
+            RAISE;
+        END IF;
+END;
+/
+
+-- Apaga as tabelas pela ordem inversa das dependencias (filhas primeiro)
+DECLARE
     TYPE t_tab_list IS TABLE OF VARCHAR2(50);
     v_tables t_tab_list := t_tab_list(
-        -- Fase 3: auditoria e historico do expurgo
+        -- Auditoria e historico
         'AUDITORIA',
         'EVENTO_SISTEMA_HIST',
-        -- Fase 2: tabela de logs de erros e external tables do carregamento
+        -- Logs de erros e external tables
         'LOG_ERRO',
         'EXT_AEROPORTO',
         'EXT_PASSAGEIRO',
-        -- Fase 1
+        -- Tabelas da aplicacao
         'PAGAMENTO',
         'BILHETE',
         'RESERVA',

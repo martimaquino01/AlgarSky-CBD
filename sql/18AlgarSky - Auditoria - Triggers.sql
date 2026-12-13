@@ -1,21 +1,18 @@
--- 18 - Fase 3: auditoria
--- Um trigger em cada tabela principal (UTILIZADOR, PASSAGEIRO, VOO, RESERVA,
--- BILHETE e PAGAMENTO) guarda os INSERT, UPDATE e DELETE em AUDITORIA.
--- O quem e o quando vem dos DEFAULT da tabela (USER, SYSTIMESTAMP e o id do
--- utilizador que a camada 2 guarda na sessao); o trigger so passa a linha
--- antiga (:OLD) e a nova (:NEW).
--- O trigger corre na mesma transacao: se houver ROLLBACK, a auditoria tambem
--- e desfeita. Escreve direto na tabela (sem a camada 1) para ser rapido.
+-- 18 - Triggers de auditoria (Fase 3)
+-- Regista em AUDITORIA todos os INSERT, UPDATE e DELETE nas 6 tabelas principais:
+-- UTILIZADOR, PASSAGEIRO, VOO, RESERVA, BILHETE e PAGAMENTO.
+-- O utilizador Oracle (USER) e a data/hora (SYSTIMESTAMP) vem dos DEFAULT da tabela;
+-- o utilizador da aplicacao vem de PKG_SESSAO.v_id_utilizador (preenchido na camada 2).
+-- Como corre na mesma transacao, um ROLLBACK tambem desfaz o registo de auditoria.
 
--- Data em texto para a auditoria
+-- Formata uma data em texto legivel para guardar na auditoria
 CREATE OR REPLACE FUNCTION FN_AUD_DATA (p_data IN DATE) RETURN VARCHAR2 IS
 BEGIN
     RETURN TO_CHAR(p_data, 'YYYY-MM-DD HH24:MI:SS');
 END;
 /
 
--- Insere uma linha em AUDITORIA. A operacao vem ja em texto porque
--- INSERTING, UPDATING e DELETING so funcionam dentro do trigger.
+-- Grava a linha na tabela AUDITORIA (chamado por todos os triggers abaixo)
 CREATE OR REPLACE PROCEDURE SP_REGISTAR_AUDITORIA (
     p_tabela     IN VARCHAR2,
     p_operacao   IN VARCHAR2,
@@ -24,8 +21,9 @@ CREATE OR REPLACE PROCEDURE SP_REGISTAR_AUDITORIA (
     p_nova       IN VARCHAR2
 ) IS
 BEGIN
-    INSERT INTO AUDITORIA (tabela, operacao, id_registo, linha_antiga, linha_nova)
-    VALUES (p_tabela, p_operacao, p_id_registo, SUBSTR(p_antiga, 1, 4000), SUBSTR(p_nova, 1, 4000));
+    INSERT INTO AUDITORIA (tabela, operacao, id_registo, utilizador_app, linha_antiga, linha_nova)
+    VALUES (p_tabela, p_operacao, p_id_registo, TO_CHAR(PKG_SESSAO.v_id_utilizador),
+            SUBSTR(p_antiga, 1, 4000), SUBSTR(p_nova, 1, 4000));
 END;
 /
 

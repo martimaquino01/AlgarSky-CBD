@@ -1,4 +1,4 @@
--- Fase 3: a materialized view tem de ser apagada antes da tablespace DATA
+-- A materialized view tem de sair antes de apagar a tablespace DATA
 BEGIN
     EXECUTE IMMEDIATE 'DROP MATERIALIZED VIEW MV_RECEITAS_MENSAIS';
 EXCEPTION
@@ -11,7 +11,7 @@ END;
 
 DECLARE
     TYPE t_ts_list IS TABLE OF VARCHAR2(50);
-    -- DATA antes de IDX: apagar IDX primeiro dava ORA-02429 (indices das PK)
+    -- Apagamos DATA antes de IDX, senao da ORA-02429 por causa dos indices das PK
     v_ts t_ts_list := t_ts_list(
         'TS_ALGARSKY_HIST',
         'TS_ALGARSKY_DATA',
@@ -31,8 +31,7 @@ BEGIN
 END;
 /
 
--- Auto-crescimento com limite maximo (como nos slides). A gestao local dos
--- extents e o ASSM (SEGMENT SPACE MANAGEMENT AUTO) ja sao o default do Oracle.
+-- Tablespaces com auto-crescimento e limite maximo
 CREATE TABLESPACE ts_algarsky_data
     DATAFILE 'ts_algarsky_data01.dbf' SIZE 100M
     AUTOEXTEND ON NEXT 50M MAXSIZE 2G;
@@ -41,7 +40,8 @@ CREATE TABLESPACE ts_algarsky_idx
     DATAFILE 'ts_algarsky_idx01.dbf' SIZE 100M
     AUTOEXTEND ON NEXT 50M MAXSIZE 2G;
 
--- Historico (EVENTO_SISTEMA e LOG_ERRO): e o que mais cresce, por isso tem limite maior
+-- Guarda as tabelas de historico e auditoria (EVENTO_SISTEMA, EVENTO_SISTEMA_HIST,
+-- LOG_ERRO e AUDITORIA); como crescem muito, leva um limite maior
 CREATE TABLESPACE ts_algarsky_hist
     DATAFILE 'ts_algarsky_hist01.dbf' SIZE 150M
     AUTOEXTEND ON NEXT 50M MAXSIZE 4G;

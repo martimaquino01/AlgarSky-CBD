@@ -1,18 +1,17 @@
--- 20 - Fase 3: particoes, indices e hints
--- Para cada caso: EXPLAIN PLAN antes e depois e o tempo medio das duas versoes.
--- A decisao (manter ou nao) esta no relatorio. Correr depois do 19.
+-- 20 - Otimizacoes de desempenho: particoes, indices e hints (Fase 3)
+-- Para cada caso mostramos o EXPLAIN PLAN antes e depois e o tempo medio das
+-- duas versoes. Correr depois do script 19 (ja com o expurgo feito).
 SET SERVEROUTPUT ON SIZE UNLIMITED
 SET LINESIZE 200
 SET PAGESIZE 200
 
--- Estatisticas atualizadas, para o otimizador saber o tamanho das tabelas
+-- Atualiza as estatisticas para o otimizador conhecer o tamanho real das tabelas
 BEGIN
     DBMS_STATS.GATHER_SCHEMA_STATS(USER);
 END;
 /
 
--- Tempo medio de uma consulta em ms (corre p_vezes).
--- Usa SYSTIMESTAMP porque DBMS_UTILITY.GET_TIME so mede centesimos.
+-- Mede o tempo medio de uma consulta em milissegundos (corre p_vezes depois de aquecer a cache)
 CREATE OR REPLACE PROCEDURE SP_MEDIR_CONSULTA (
     p_descricao IN VARCHAR2,
     p_sql       IN VARCHAR2,
@@ -22,7 +21,7 @@ CREATE OR REPLACE PROCEDURE SP_MEDIR_CONSULTA (
     v_tempo  INTERVAL DAY TO SECOND;
     v_linhas NUMBER;
 BEGIN
-    EXECUTE IMMEDIATE 'SELECT COUNT(*) FROM (' || p_sql || ')' INTO v_linhas;   -- 1.a vez: aquece a cache
+    EXECUTE IMMEDIATE 'SELECT COUNT(*) FROM (' || p_sql || ')' INTO v_linhas;
     v_inicio := SYSTIMESTAMP;
     FOR i IN 1 .. p_vezes LOOP
         EXECUTE IMMEDIATE 'SELECT COUNT(*) FROM (' || p_sql || ')' INTO v_linhas;
@@ -36,17 +35,17 @@ END;
 
 
 -- ===========================================================================
--- 1. PARTICIONAMENTO
--- EVENTO_SISTEMA tem uma particao por mes e EVENTO_SISTEMA_HIST uma por ano
--- (script 03). Compara-se com uma copia sem particoes.
+-- 1. PARTICIONAMENTO (RANGE)
+-- EVENTO_SISTEMA esta particionada por datas (meses de 2026 + anos anteriores)
+-- e EVENTO_SISTEMA_HIST por ano (script 03). Comparamos com uma copia normal.
 -- ===========================================================================
-PROMPT >>> 1. Particoes criadas automaticamente (INTERVAL)
+PROMPT >>> 1. Particoes RANGE em EVENTO_SISTEMA e EVENTO_SISTEMA_HIST
 SELECT table_name, COUNT(*) AS particoes, SUM(num_rows) AS linhas
 FROM USER_TAB_PARTITIONS
 WHERE table_name IN ('EVENTO_SISTEMA', 'EVENTO_SISTEMA_HIST')
 GROUP BY table_name;
 
--- copia sem particoes (apagada no fim)
+-- Copia temporaria sem particoes para comparar (apagada logo a seguir)
 BEGIN
     EXECUTE IMMEDIATE 'DROP TABLE EVENTO_SEM_PARTICOES PURGE';
 EXCEPTION
@@ -60,7 +59,7 @@ CREATE TABLE EVENTO_SEM_PARTICOES TABLESPACE ts_algarsky_hist AS
 SELECT * FROM EVENTO_SISTEMA;
 EXEC DBMS_STATS.GATHER_TABLE_STATS(USER, 'EVENTO_SEM_PARTICOES');
 
--- Consulta: eventos do mes passado por tipo (RR06 filtrado por periodo)
+-- Consulta de teste: eventos do mes passado agrupados por tipo (RR06 por periodo)
 PROMPT >>> 1a. Sem particoes: le a tabela inteira (TABLE ACCESS FULL)
 EXPLAIN PLAN SET STATEMENT_ID = 'P_SEM' FOR
 SELECT tipo_evento, COUNT(*)
@@ -69,7 +68,7 @@ WHERE data_evento >= ADD_MONTHS(TRUNC(SYSDATE, 'MM'), -1) AND data_evento < TRUN
 GROUP BY tipo_evento;
 SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY(NULL, 'P_SEM', 'TYPICAL'));
 
-PROMPT >>> 1b. Com particoes: so le a particao do mes (PARTITION RANGE SINGLE)
+PROMPT >>> 1b. Com particoes: partition pruning (so le a particao do mes - PARTITION RANGE ITERATOR)
 EXPLAIN PLAN SET STATEMENT_ID = 'P_COM' FOR
 SELECT tipo_evento, COUNT(*)
 FROM EVENTO_SISTEMA
@@ -93,10 +92,10 @@ DROP TABLE EVENTO_SEM_PARTICOES PURGE;
 
 
 -- ===========================================================================
--- 2. INDICES (4 tipos: B-tree, composto, bitmap e function-based)
+-- 2. INDICES (4 tipos dados em aula: B-tree, composto, bitmap e function-based)
 -- ===========================================================================
--- Voltar aos indices do script 03, para o script poder ser repetido:
--- apagar os indices desta fase e recriar idx_fk_bilhete_voo (apagado em 2.2)
+-- Limpa os indices desta fase e garante que idx_fk_bilhete_voo existe,
+-- para o script poder ser corrido varias vezes sem erro
 DECLARE
     TYPE t_lista_idx IS TABLE OF VARCHAR2(50);
     v_indices t_lista_idx := t_lista_idx('IDX_EVENTO_DATA', 'IDX_BILHETE_VOO_ESTADO',
@@ -108,7 +107,7 @@ BEGIN
             EXECUTE IMMEDIATE 'DROP INDEX ' || v_indices(i);
         EXCEPTION
             WHEN OTHERS THEN
-                IF SQLCODE != -1418 THEN   -- ORA-01418: o indice nao existe
+                IF SQLCODE != -1418 THEN
                     RAISE;
                 END IF;
         END;
@@ -122,8 +121,8 @@ END;
 /
 
 -- ---------------------------------------------------------------------------
--- 2.1 B-tree: EVENTO_SISTEMA (data_evento)
--- Ultimas 100 operacoes (pagina de relatorios, RR06).
+-- 2.1 Indice B-tree: EVENTO_SISTEMA (data_evento)
+-- Acelera a consulta das ultimas 100 operacoes (RR06).
 -- ---------------------------------------------------------------------------
 PROMPT >>> 2.1 ANTES do indice B-tree (data_evento)
 EXPLAIN PLAN SET STATEMENT_ID = 'I1_ANTES' FOR
@@ -134,7 +133,7 @@ EXEC SP_MEDIR_CONSULTA('Ultimos 100 eventos - sem indice', 'SELECT id_evento, da
 
 CREATE INDEX idx_evento_data ON EVENTO_SISTEMA (data_evento) TABLESPACE ts_algarsky_idx;
 
-PROMPT >>> 2.1 DEPOIS do indice B-tree: le o indice do fim para o inicio e para aos 100
+PROMPT >>> 2.1 DEPOIS do indice B-tree: percorre o indice do fim para o inicio e para nos 100
 EXPLAIN PLAN SET STATEMENT_ID = 'I1_DEPOIS' FOR
 SELECT id_evento, data_evento, tipo_evento FROM EVENTO_SISTEMA
 ORDER BY data_evento DESC FETCH FIRST 100 ROWS ONLY;
@@ -142,11 +141,11 @@ SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY(NULL, 'I1_DEPOIS', 'TYPICAL'));
 EXEC SP_MEDIR_CONSULTA('Ultimos 100 eventos - com indice', 'SELECT id_evento, data_evento, tipo_evento FROM EVENTO_SISTEMA ORDER BY data_evento DESC FETCH FIRST 100 ROWS ONLY');
 
 -- ---------------------------------------------------------------------------
--- 2.2 Composto: BILHETE (id_voo, estado)
--- Lugares ocupados de um voo (FN_TAXA_OCUPACAO, SP_EMITIR_BILHETE e a pagina
--- de voos). Com (id_voo, estado) a contagem faz-se so com o indice.
+-- 2.2 Indice composto: BILHETE (id_voo, estado)
+-- Usado para contar lugares ocupados de um voo (FN_TAXA_OCUPACAO e SP_EMITIR_BILHETE).
+-- Com as duas colunas no indice, o Oracle responde sem precisar de ler a tabela.
 -- ---------------------------------------------------------------------------
-PROMPT >>> 2.2 ANTES do indice composto (le a tabela BILHETE toda)
+PROMPT >>> 2.2 ANTES do indice composto
 EXPLAIN PLAN SET STATEMENT_ID = 'I2_ANTES' FOR
 SELECT COUNT(*) FROM BILHETE WHERE id_voo = 100 AND estado <> 'CANCELADO';
 SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY(NULL, 'I2_ANTES', 'TYPICAL'));
@@ -154,20 +153,19 @@ EXEC SP_MEDIR_CONSULTA('Ocupacao dos 3200 voos - sem indice composto', 'SELECT S
 
 CREATE INDEX idx_bilhete_voo_estado ON BILHETE (id_voo, estado) TABLESPACE ts_algarsky_idx;
 
-PROMPT >>> 2.2 DEPOIS do indice composto (so o indice, sem ir a tabela)
+PROMPT >>> 2.2 DEPOIS do indice composto (responde so pelo indice)
 EXPLAIN PLAN SET STATEMENT_ID = 'I2_DEPOIS' FOR
 SELECT COUNT(*) FROM BILHETE WHERE id_voo = 100 AND estado <> 'CANCELADO';
 SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY(NULL, 'I2_DEPOIS', 'TYPICAL'));
 EXEC SP_MEDIR_CONSULTA('Ocupacao dos 3200 voos - com indice composto', 'SELECT SUM(FN_TAXA_OCUPACAO(id_voo)) AS total FROM VOO', 3);
 
--- O composto comeca por id_voo e tambem serve a FK, logo o idx_fk_bilhete_voo sai
+-- Como o indice composto comeca por id_voo, ja cobre a FK e podemos remover idx_fk_bilhete_voo
 DROP INDEX idx_fk_bilhete_voo;
 
 -- ---------------------------------------------------------------------------
--- 2.3 Bitmap: EVENTO_SISTEMA_HIST (tipo_evento), LOCAL (um por particao)
--- tipo_evento so tem 8 valores e o historico so recebe dados no expurgo.
--- Em EVENTO_SISTEMA nao, porque ha muitos INSERT ao mesmo tempo e o bitmap
--- bloqueia muitas linhas de cada vez.
+-- 2.3 Indice bitmap: EVENTO_SISTEMA_HIST (tipo_evento), LOCAL (um por particao)
+-- Boa escolha no historico: baixa cardinalidade (8 tipos) e quase sem escrita.
+-- Nao colocamos em EVENTO_SISTEMA porque la ha muitos INSERTs concorrentes.
 -- ---------------------------------------------------------------------------
 PROMPT >>> 2.3 ANTES do indice bitmap (le todas as particoes do historico)
 EXPLAIN PLAN SET STATEMENT_ID = 'I3_ANTES' FOR
@@ -177,18 +175,19 @@ EXEC SP_MEDIR_CONSULTA('Cancelamentos no historico - sem bitmap', 'SELECT COUNT(
 
 CREATE BITMAP INDEX idx_hist_tipo_evento ON EVENTO_SISTEMA_HIST (tipo_evento) LOCAL TABLESPACE ts_algarsky_idx;
 
-PROMPT >>> 2.3 DEPOIS do indice bitmap (BITMAP INDEX SINGLE VALUE, sem ler a tabela)
+PROMPT >>> 2.3 DEPOIS do indice bitmap (conta diretamente no bitmap)
 EXPLAIN PLAN SET STATEMENT_ID = 'I3_DEPOIS' FOR
 SELECT COUNT(*) FROM EVENTO_SISTEMA_HIST WHERE tipo_evento = 'CANCELAR_RESERVA';
 SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY(NULL, 'I3_DEPOIS', 'TYPICAL'));
 EXEC SP_MEDIR_CONSULTA('Cancelamentos no historico - com bitmap', 'SELECT COUNT(*) FROM EVENTO_SISTEMA_HIST WHERE tipo_evento = ''CANCELAR_RESERVA''');
 
 -- ---------------------------------------------------------------------------
--- 2.4 Function-based: EVENTO_SISTEMA (TRUNC(data_evento)) - NAO FICA
--- Eventos de um dia escritos com TRUNC(data_evento). O indice resolve, mas
--- escrever a consulta como intervalo de datas da o mesmo custo sem indice novo.
+-- 2.4 Indice function-based: EVENTO_SISTEMA (TRUNC(data_evento)) -> NAO FICA
+-- Se a consulta usar TRUNC(data_evento) no WHERE, este indice ajuda.
+-- Mas se reescrevermos o WHERE como intervalo de datas, ja usa idx_evento_data
+-- com o mesmo custo, sem precisar de manter mais um indice.
 -- ---------------------------------------------------------------------------
-PROMPT >>> 2.4 ANTES do indice function-based (TRUNC na coluna: le o indice inteiro)
+PROMPT >>> 2.4 ANTES do indice function-based (TRUNC impede o uso normal de idx_evento_data)
 EXPLAIN PLAN SET STATEMENT_ID = 'I4_ANTES' FOR
 SELECT COUNT(*) FROM EVENTO_SISTEMA WHERE TRUNC(data_evento) = TRUNC(SYSDATE) - 1;
 SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY(NULL, 'I4_ANTES', 'TYPICAL'));
@@ -203,25 +202,25 @@ SELECT COUNT(*) FROM EVENTO_SISTEMA WHERE TRUNC(data_evento) = TRUNC(SYSDATE) - 
 SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY(NULL, 'I4_DEPOIS', 'TYPICAL'));
 EXEC SP_MEDIR_CONSULTA('Eventos de ontem (TRUNC) - com indice', 'SELECT COUNT(*) FROM EVENTO_SISTEMA WHERE TRUNC(data_evento) = TRUNC(SYSDATE) - 1');
 
-PROMPT >>> 2.4 Alternativa sem o indice: a mesma consulta como intervalo de datas
+PROMPT >>> 2.4 Alternativa sem indice extra: evitar funcao no WHERE usando intervalo de datas
 EXPLAIN PLAN SET STATEMENT_ID = 'I4_INTERVALO' FOR
 SELECT COUNT(*) FROM EVENTO_SISTEMA WHERE data_evento >= TRUNC(SYSDATE) - 1 AND data_evento < TRUNC(SYSDATE);
 SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY(NULL, 'I4_INTERVALO', 'TYPICAL'));
 EXEC SP_MEDIR_CONSULTA('Eventos de ontem (intervalo) - sem indice FB', 'SELECT COUNT(*) FROM EVENTO_SISTEMA WHERE data_evento >= TRUNC(SYSDATE) - 1 AND data_evento < TRUNC(SYSDATE)');
 
--- Decisao: o indice function-based nao fica (ver o relatorio)
+-- Decisao: apagamos o indice function-based porque nao compensa o custo de manutencao
 DROP INDEX idx_evento_dia;
 
 
 -- ===========================================================================
--- 3. HINTS
+-- 3. HINTS (todos os hints usados sao dos slides da disciplina)
 -- ===========================================================================
 -- ---------------------------------------------------------------------------
--- 3.1 FULL: historico da pagina de relatorios (a consulta do frontend, RR06).
--- Sem hint o Oracle usa idx_evento_pesquisa e vai buscar os eventos um a um.
--- O custo estimado e baixo mas e lento; com FULL(e) le as particoes seguidas.
+-- 3.1 FULL(e): consulta do historico no frontend (RR06).
+-- Sem hint, o otimizador escolhe idx_evento_pesquisa e faz muitas leituras por
+-- ROWID. Com FULL(e), le as particoes seguidas e acaba por ser muito mais rapido.
 -- ---------------------------------------------------------------------------
-PROMPT >>> 3.1 Sem hint (indice idx_evento_pesquisa + TABLE ACCESS BY GLOBAL INDEX ROWID)
+PROMPT >>> 3.1 Sem hint (usa idx_evento_pesquisa + TABLE ACCESS BY GLOBAL INDEX ROWID)
 EXPLAIN PLAN SET STATEMENT_ID = 'H1_SEM' FOR
 SELECT e.id_evento, e.data_evento, u.email, e.tipo_evento, e.descricao
 FROM EVENTO_SISTEMA e JOIN UTILIZADOR u ON u.id_utilizador = e.id_utilizador
@@ -231,7 +230,7 @@ WHERE (:email IS NULL OR u.email = LOWER(:email)) AND (:tipo IS NULL OR e.tipo_e
 ORDER BY e.data_evento DESC FETCH FIRST 100 ROWS ONLY;
 SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY(NULL, 'H1_SEM', 'BASIC +COST'));
 
-PROMPT >>> 3.1 Com o hint FULL(e) (TABLE ACCESS FULL das particoes)
+PROMPT >>> 3.1 Com o hint FULL(e) (leitura sequencial das particoes)
 EXPLAIN PLAN SET STATEMENT_ID = 'H1_COM' FOR
 SELECT /*+ FULL(e) */ e.id_evento, e.data_evento, u.email, e.tipo_evento, e.descricao
 FROM EVENTO_SISTEMA e JOIN UTILIZADOR u ON u.id_utilizador = e.id_utilizador
@@ -241,7 +240,7 @@ WHERE (:email IS NULL OR u.email = LOWER(:email)) AND (:tipo IS NULL OR e.tipo_e
 ORDER BY e.data_evento DESC FETCH FIRST 100 ROWS ONLY;
 SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY(NULL, 'H1_COM', 'BASIC +COST'));
 
--- Tempos: sem filtros (ao abrir a pagina) e filtrada por email
+-- Medicao real com cursor (sem filtros e filtrado por email)
 DECLARE
     v_sql    VARCHAR2(1000) := 'SELECT HINT e.id_evento, e.data_evento, u.email, e.tipo_evento, e.descricao
         FROM EVENTO_SISTEMA e JOIN UTILIZADOR u ON u.id_utilizador = e.id_utilizador
@@ -257,15 +256,14 @@ DECLARE
     v_tipo   VARCHAR2(60);
     v_desc   VARCHAR2(1000);
     v_inicio TIMESTAMP;
+    v_tempo  INTERVAL DAY TO SECOND;
 
-    -- le as 100 linhas como o frontend (5 vezes, depois de aquecer a cache)
     PROCEDURE medir (p_descricao IN VARCHAR2, p_hint IN VARCHAR2, p_filtro_email IN VARCHAR2) IS
     BEGIN
         FOR i IN 0 .. 5 LOOP
             IF i = 1 THEN
                 v_inicio := SYSTIMESTAMP;
             END IF;
-            -- cada bind aparece duas vezes na consulta
             OPEN c FOR REPLACE(v_sql, 'HINT', p_hint)
                 USING p_filtro_email, p_filtro_email, v_nulo, v_nulo, v_nulo, v_nulo, v_nulo, v_nulo;
             LOOP
@@ -274,8 +272,10 @@ DECLARE
             END LOOP;
             CLOSE c;
         END LOOP;
+        v_tempo := SYSTIMESTAMP - v_inicio;
         DBMS_OUTPUT.PUT_LINE(RPAD(p_descricao, 50) || ': '
-            || TO_CHAR(EXTRACT(SECOND FROM (SYSTIMESTAMP - v_inicio)) * 1000 / 5, 'FM99990.00') || ' ms por execucao');
+            || TO_CHAR((EXTRACT(MINUTE FROM v_tempo) * 60 + EXTRACT(SECOND FROM v_tempo)) * 1000 / 5, 'FM99990.00')
+            || ' ms por execucao');
     END;
 BEGIN
     medir('Historico sem filtros - sem hint',      NULL,             NULL);
@@ -286,31 +286,79 @@ END;
 /
 
 -- ---------------------------------------------------------------------------
--- 3.2 RESULT_CACHE: relatorios abertos muitas vezes (RR02). O resultado fica
--- em memoria ate as tabelas mudarem.
+-- 3.2 FIRST_ROWS(10): ultimos 10 logins com os dados do utilizador.
+-- Sem hint (objetivo ALL_ROWS), o otimizador tende a ler e ordenar todos os
+-- registos de LOGIN. Com FIRST_ROWS(10), percorre idx_evento_data de tras para
+-- a frente e para mal encontra 10 linhas.
 -- ---------------------------------------------------------------------------
-PROMPT >>> 3.2 Com o hint RESULT_CACHE (operacao RESULT CACHE no plano)
-EXPLAIN PLAN SET STATEMENT_ID = 'H2_COM' FOR
-SELECT /*+ RESULT_CACHE */ * FROM V_RANKING_ROTAS;
-SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY(NULL, 'H2_COM', 'BASIC'));
+PROMPT >>> 3.2 Sem hint (objetivo ALL_ROWS)
+EXPLAIN PLAN SET STATEMENT_ID = 'H2_SEM' FOR
+SELECT e.id_evento, e.data_evento, u.email, e.tipo_evento
+FROM EVENTO_SISTEMA e
+JOIN UTILIZADOR u ON u.id_utilizador = e.id_utilizador
+WHERE e.tipo_evento = 'LOGIN'
+ORDER BY e.data_evento DESC
+FETCH FIRST 10 ROWS ONLY;
+SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY(NULL, 'H2_SEM', 'BASIC +COST'));
 
+PROMPT >>> 3.2 Com o hint FIRST_ROWS(10) (otimiza para devolver depressa as 10 primeiras linhas)
+EXPLAIN PLAN SET STATEMENT_ID = 'H2_COM' FOR
+SELECT /*+ FIRST_ROWS(10) */ e.id_evento, e.data_evento, u.email, e.tipo_evento
+FROM EVENTO_SISTEMA e
+JOIN UTILIZADOR u ON u.id_utilizador = e.id_utilizador
+WHERE e.tipo_evento = 'LOGIN'
+ORDER BY e.data_evento DESC
+FETCH FIRST 10 ROWS ONLY;
+SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY(NULL, 'H2_COM', 'BASIC +COST'));
+
+DECLARE
+    v_sql    VARCHAR2(600) := 'SELECT HINT e.id_evento, e.data_evento, u.email, e.tipo_evento
+        FROM EVENTO_SISTEMA e
+        JOIN UTILIZADOR u ON u.id_utilizador = e.id_utilizador
+        WHERE e.tipo_evento = ''LOGIN''
+        ORDER BY e.data_evento DESC
+        FETCH FIRST 10 ROWS ONLY';
+    c        SYS_REFCURSOR;
+    v_id     NUMBER;
+    v_data   TIMESTAMP;
+    v_email  VARCHAR2(150);
+    v_tipo   VARCHAR2(60);
+    v_inicio TIMESTAMP;
+    v_tempo  INTERVAL DAY TO SECOND;
+
+    PROCEDURE medir (p_descricao IN VARCHAR2, p_hint IN VARCHAR2) IS
+    BEGIN
+        FOR i IN 0 .. 10 LOOP
+            IF i = 1 THEN
+                v_inicio := SYSTIMESTAMP;
+            END IF;
+            OPEN c FOR REPLACE(v_sql, 'HINT', p_hint);
+            LOOP
+                FETCH c INTO v_id, v_data, v_email, v_tipo;
+                EXIT WHEN c%NOTFOUND;
+            END LOOP;
+            CLOSE c;
+        END LOOP;
+        v_tempo := SYSTIMESTAMP - v_inicio;
+        DBMS_OUTPUT.PUT_LINE(RPAD(p_descricao, 50) || ': '
+            || TO_CHAR((EXTRACT(MINUTE FROM v_tempo) * 60 + EXTRACT(SECOND FROM v_tempo)) * 1000 / 10, 'FM99990.00')
+            || ' ms por execucao');
+    END;
 BEGIN
-    SP_MEDIR_CONSULTA('Ranking de rotas - sem hint', 'SELECT * FROM V_RANKING_ROTAS');
-    SP_MEDIR_CONSULTA('Ranking de rotas - com RESULT_CACHE', 'SELECT /*+ RESULT_CACHE */ * FROM V_RANKING_ROTAS');
-    SP_MEDIR_CONSULTA('Ocupacao dos voos - sem hint', 'SELECT * FROM V_OCUPACAO_VOOS');
-    SP_MEDIR_CONSULTA('Ocupacao dos voos - com RESULT_CACHE', 'SELECT /*+ RESULT_CACHE */ * FROM V_OCUPACAO_VOOS');
+    medir('Ultimos 10 logins - sem hint',           NULL);
+    medir('Ultimos 10 logins - com FIRST_ROWS(10)', '/*+ FIRST_ROWS(10) */');
 END;
 /
 
 -- ---------------------------------------------------------------------------
--- 3.3 PARALLEL e APPEND (hints do expurgo) - nao melhoraram aqui
--- PARALLEL: o Oracle Free nao tem execucao paralela (V$OPTION), o hint e ignorado.
--- APPEND: nao foi mais rapido, mas fica no expurgo porque quase nao gera undo.
+-- 3.3 PARALLEL e APPEND (testados para justificar o expurgo)
+-- PARALLEL: o Oracle Free nao tem execucao paralela (V$OPTION), logo e ignorado.
+-- APPEND: fica no expurgo por ser direct-path insert e gerar muito menos undo.
 -- ---------------------------------------------------------------------------
-PROMPT >>> 3.3 Opcoes da edicao instalada
+PROMPT >>> 3.3 Opcoes de paralelismo nesta edicao do Oracle
 SELECT parameter, value FROM V$OPTION WHERE parameter IN ('Parallel execution', 'Parallel load');
 
-PROMPT >>> 3.3 Plano com o hint PARALLEL(h 4): sem operacoes PX
+PROMPT >>> 3.3 Plano com PARALLEL(h 4): sem operacoes PX na edicao Free
 EXPLAIN PLAN SET STATEMENT_ID = 'H3_COM' FOR
 SELECT /*+ PARALLEL(h 4) */ EXTRACT(YEAR FROM data_evento) AS ano, tipo_evento, COUNT(*)
 FROM EVENTO_SISTEMA_HIST h
@@ -341,30 +389,31 @@ SELECT * FROM EVENTO_SISTEMA_HIST WHERE 1 = 0;
 
 DECLARE
     v_inicio TIMESTAMP;
+    v_tempo  INTERVAL DAY TO SECOND;
 BEGIN
     v_inicio := SYSTIMESTAMP;
     INSERT INTO TESTE_APPEND SELECT * FROM EVENTO_SISTEMA_HIST;
     COMMIT;
+    v_tempo := SYSTIMESTAMP - v_inicio;
     DBMS_OUTPUT.PUT_LINE(RPAD('Copiar o historico - sem hint', 50) || ': '
-        || TO_CHAR(EXTRACT(SECOND FROM (SYSTIMESTAMP - v_inicio)) * 1000, 'FM99990') || ' ms');
+        || TO_CHAR((EXTRACT(MINUTE FROM v_tempo) * 60 + EXTRACT(SECOND FROM v_tempo)) * 1000, 'FM99990') || ' ms');
 
     EXECUTE IMMEDIATE 'TRUNCATE TABLE TESTE_APPEND';
 
     v_inicio := SYSTIMESTAMP;
     INSERT /*+ APPEND */ INTO TESTE_APPEND SELECT * FROM EVENTO_SISTEMA_HIST;
     COMMIT;
+    v_tempo := SYSTIMESTAMP - v_inicio;
     DBMS_OUTPUT.PUT_LINE(RPAD('Copiar o historico - com APPEND', 50) || ': '
-        || TO_CHAR(EXTRACT(SECOND FROM (SYSTIMESTAMP - v_inicio)) * 1000, 'FM99990') || ' ms');
+        || TO_CHAR((EXTRACT(MINUTE FROM v_tempo) * 60 + EXTRACT(SECOND FROM v_tempo)) * 1000, 'FM99990') || ' ms');
 END;
 /
 
 DROP TABLE TESTE_APPEND PURGE;
 
 
--- ===========================================================================
--- Resumo: indices que ficam depois da analise
--- ===========================================================================
-PROMPT >>> Indices da Fase 3
+-- Resumo final dos indices mantidos nesta fase
+PROMPT >>> Indices da Fase 3 mantidos na base de dados
 SELECT index_name, index_type, table_name, partitioned, tablespace_name
 FROM USER_INDEXES
 WHERE index_name IN ('IDX_EVENTO_DATA', 'IDX_BILHETE_VOO_ESTADO', 'IDX_HIST_TIPO_EVENTO')
